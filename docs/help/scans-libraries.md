@@ -29,9 +29,15 @@ You can scan several root folders.
 A scan adds a row only for movie folders. These are not added:
 - TV series: tvshow.nfo, Season folders or episode files (S01E02, 1x02). Series support comes in v0.22.
 - Folders of folders 5 levels below the library: their movies would sit deeper than the scan looks (5 levels). The row says how deep the folder is; add it as a library to include its movies.
-- Folders with several separate videos: give each movie its own folder.
 - Folders with no video, NFO or XML, system folders ($RECYCLE.BIN, @eaDir …) and folders that could not be read.
 A folder with movie metadata is always a movie, and so is a folder with one video and no NFO. After a scan the **Ignored Folders of the Last Scan…** window opens when something was left out (filter, sort, double-click to open, **Export to TXT…**, **Copy All**); turn that off with "Show this window after a scan". **Tools → Reports → Ignored Folders of the Last Scan…** opens it at any time.
+
+## Several movies in one folder
+A folder with two or more movies (not the parts of one movie such as cd1 / cd2, not versions such as "Movie - 1080p") gives one row per movie. Each row reads only the files named after its video: <video>.nfo, <video>-poster.jpg, <video>-fanart.jpg, <video>.en.srt. Kodi reads these names when the source's option "Movies are in separate folders that match the movie title" is off; Plex, Jellyfin, Emby and Infuse are not tested yet.
+- poster.jpg, folder.jpg, fanart.jpg, movie.nfo and movie.xml in such a folder belong to no movie: the warning "Folder of several movies" lists them (Settings → Health Rules can turn it off).
+- The folder image, movie.xml, folder name and backdrop rules are off for these movies.
+- Read only in this version: the right-click fixes, Auto Repair, Rename Folder and Files and Move to Discard Folder skip these movies; Update, Open Folder and the reports work. The fixes come in the next version.
+- The movie panel says which video the row is.
 
 ## Updating single movies
 Right-click → **Update (no FFprobe)** (`Ctrl+R`) re-reads the movie or the selection; **Update (with FFprobe)** (`Ctrl+Shift+R`) also probes the video (one movie: a status line; several: a progress window with Cancel). After every repair, sync, fetch or delete the affected rows refresh by themselves.

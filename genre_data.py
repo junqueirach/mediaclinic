@@ -17,12 +17,24 @@ GENRE_SYNONYMS = {
     "docu": "Documentary", "docs": "Documentary",
     "romance": "Romance", "romantic": "Romance",
     "musical": "Music",
-    "biopic": "History", "bio": "History",
+    # v0.20.3 GN1: "biopic" / "bio" moved to CONDITIONAL_SYNONYMS (Biography when it is in the user's list)
     "suspense": "Thriller",
     "sport": "Action", "sports": "Action",
     "animation": "Animation", "animated": "Animation",
     "action & adventure": "Action",
     "kids": "Family", "children": "Family",
+}
+
+# v0.20.3 GN1 (tester PatK9): names that mean Biography → (with Biography in the user's genre list, without it).
+# Until v0.20.2 "biopic" / "bio" always became History; the translations were not known at all.
+CONDITIONAL_SYNONYMS = {
+    "biopic": ("Biography", "History"), "bio": ("Biography", "History"),
+    "biographical": ("Biography", "History"),
+    "biografia": ("Biography", "History"), "biografía": ("Biography", "History"),        # PT, IT / ES
+    "biographie": ("Biography", "History"), "biografie": ("Biography", "History"),       # FR, DE / NL
+    "biografi": ("Biography", "History"), "biyografi": ("Biography", "History"),         # SV / DA / NO / ID, TR
+    "биография": ("Biography", "History"), "biografiya": ("Biography", "History"),       # RU
+    "biograficzny": ("Biography", "History"), "životopisný": ("Biography", "History"),   # PL, CS
 }
 
 # Multilingual genre translation dictionary (v0.16.0)

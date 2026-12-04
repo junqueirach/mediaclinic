@@ -105,16 +105,27 @@ from settings_model import (                                         ### ADDED_B
     VIDEO_QUALITY_LEVELS, POSTER_QUALITY_LEVELS, FANART_QUALITY_LEVELS,
     AUDIO_LANGUAGES, SUBTITLE_LANGUAGES,
     api_failure_text, classify_http_status, classify_network_reason,   # v0.19.1 B22
+    network_cause,                                                     # v0.20.3 NE1
 )
 
 
 FANARTTV_KEY_URL = "https://fanart.tv/get-an-api-key/"           ### NEW v0.19.1 I10 ###
 
 
-def _validate_failure_text(service_label, kind, other=""):        ### NEW v0.19.1 B22 ###
+def _validate_failure_text(service_label, kind, other="", cause=None):   ### NEW v0.19.1 B22 ###
     """'✗ <message> <advice>' — the same texts the main window uses."""
-    m, a = api_failure_text(service_label, kind, other)
+    m, a = api_failure_text(service_label, kind, other, cause=cause)
     return f"✗ {m} {a}"
+
+
+def _network_failure_text(service_label, reason):                ### NEW v0.20.3 NE1 ###
+    """Validate's text for a network error: the real cause (DNS, certificate, refused, cut off, proxy, no network),
+    and the technical reason in app.log (tester RealTMC: OMDb said "No internet connection" while it answered)."""
+    import logging as _logging
+    cause = network_cause(reason)
+    _logging.getLogger("MediaClinic").info(f"Validate {service_label}: network error — {cause or 'cause unknown'}: "
+                                           f"{type(reason).__name__}: {reason}")
+    return _validate_failure_text(service_label, classify_network_reason(str(reason)), cause=cause)
 
 
 # ── Legacy quality tier name migration (v0.16.1) ─────────────────────────────
@@ -1246,7 +1257,7 @@ class SettingsDialog(DialogBase):
                 msg = (_validate_failure_text("TMDB", kind) if kind
                        else _i18n.t("set.http_b2f3", code=e.code, detail=detail))
             except urllib.error.URLError as e:
-                msg = _validate_failure_text("TMDB", classify_network_reason(str(e.reason)))   ### MODIFIED v0.19.1 B22 ###
+                msg = _network_failure_text("TMDB", e.reason)          ### MODIFIED v0.19.1 B22; v0.20.3 NE1 ###
             except Exception as e:
                 msg = _i18n.t("set.error_7162", name=type(e).__name__, e=e)
             return (ok, msg)
@@ -1283,7 +1294,7 @@ class SettingsDialog(DialogBase):
                 return False, (_validate_failure_text(lbl, kind) if kind
                                else f"✗ HTTP {e.code}: {detail}")
             except urllib.error.URLError as e:
-                return False, _validate_failure_text(lbl, classify_network_reason(str(e.reason)))
+                return False, _network_failure_text(lbl, e.reason)         # v0.20.3 NE1
             except Exception as e:
                 return False, "✗ " + _i18n.t("au.error_x", x=type(e).__name__)
         def _done(result):
@@ -1322,7 +1333,7 @@ class SettingsDialog(DialogBase):
                 return False, (_validate_failure_text(lbl, kind, _i18n.t("uf.tmdb_ratings_still_work_c20a")) if kind
                                else f"✗ HTTP {e.code}: {detail}")
             except urllib.error.URLError as e:
-                return False, _validate_failure_text(lbl, classify_network_reason(str(e.reason)))
+                return False, _network_failure_text(lbl, e.reason)         # v0.20.3 NE1
             except Exception as e:
                 return False, "✗ " + _i18n.t("au.error_x", x=type(e).__name__)
         def _omdb_done(result):
@@ -2513,6 +2524,7 @@ class SettingsDialog(DialogBase):
                          VIDEO_QUALITY_LEVELS, "720p", combo_width=12)
         _level("warning")
         _check_row("multiple_video_files",   _i18n.t("set.multiple_video_files_in_1676"))
+        _check_row("shared_folder_files", _i18n.t("f6.set"))                   # NEW v0.20.3 F6 (a general rule)
         ### MODIFIED v0.20.2 LW — the main rule first (audio OR subtitles in ANY of your languages), then the two
         # stricter, optional ones (off in every preset) ###
         _check_row("lang_not_ok",            _i18n.t("set.lw.rule"))
@@ -2611,6 +2623,7 @@ class SettingsDialog(DialogBase):
                    _i18n.t("set.nfo_has_an_unescaped_f0c6"))
         _check_row("multiple_nfo_files",                                      # NEW v0.19.2 F5
                    _i18n.t("set.more_than_one_nfo_fc7b"))
+        _check_row("stray_nfo", _i18n.t("nf1.set"))                            # NEW v0.20.3 NF1
         _check_row("nfo_online_art_links", _i18n.t("rd9.set"))                # NEW v0.20.0 RD9
         _check_row("genre_nfo_wrong_tags",   _i18n.t("set.nfo_uses_non_kodi_f853"))            # NEW v0.19.1
         _check_row("year_premiered_differ",  _i18n.t("set.nfo_year_and_the_8282"))

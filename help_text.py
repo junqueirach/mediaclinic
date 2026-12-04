@@ -110,6 +110,14 @@ def format_errors(text):
 TAB_START = """
 # Getting Started
 
+## New in v0.20.3
+- **Fetch Poster/Folder…**: click an image to select it, then **Save** (a double-click saves at once). **Save as** chooses folder.jpg only, the poster only, or both; opened from "folder.jpg missing" it starts on folder.jpg only, so your poster stays as it is (Images tab).
+- **Accept Issues for This Movie…** (right-click): one movie as an exception to a rule, for example "below 720p: no better copy exists"; the rule stays on for the others. Tools → **Accepted Exceptions…** lists them.
+- **Move to Discard Folder…** (right-click): the movies you want to delete are moved into "_Discard (MediaClinic)" inside their library, never deleted; you check that folder and delete it in Explorer. Kodi, Emby, Jellyfin and Plex are told to skip it. Tools → **Open Discard Folder**.
+- Several NFO files: a Fix keeps the one in use and deletes the others (backup first). A new rule, off by default, finds NFOs no program reads.
+- **Several movies in one folder**: each movie gets its own row, read from the files named after its video (Scans & Libraries tab). In this version they are read only; the fixes come in the next version.
+- Biography is in the standard genre list; network errors say what is wrong (DNS, certificate, refused, proxy) instead of "No internet connection"; a poster that arrives late from a slow share still shows in the panel.
+
 ## New in v0.20.2
 - **Rename Folder and Files…**: movie folders named from a pattern, the files follow, Undo renames back (Ratings, Genres & IDs tab).
 - **Certifications…**: the age rating from your countries in your order, written in every rating tag your files have (Ratings, Genres & IDs tab).
@@ -306,9 +314,15 @@ You can scan several root folders.
 A scan adds a row only for movie folders. These are not added:
 - TV series: tvshow.nfo, Season folders or episode files (S01E02, 1x02). Series support comes in v0.22.
 - Folders of folders 5 levels below the library: their movies would sit deeper than the scan looks (5 levels). The row says how deep the folder is; add it as a library to include its movies.
-- Folders with several separate videos: give each movie its own folder.
 - Folders with no video, NFO or XML, system folders ($RECYCLE.BIN, @eaDir …) and folders that could not be read.
 A folder with movie metadata is always a movie, and so is a folder with one video and no NFO. After a scan the **Ignored Folders of the Last Scan…** window opens when something was left out (filter, sort, double-click to open, **Export to TXT…**, **Copy All**); turn that off with "Show this window after a scan". **Tools → Reports → Ignored Folders of the Last Scan…** opens it at any time.
+
+## Several movies in one folder
+A folder with two or more movies (not the parts of one movie such as cd1 / cd2, not versions such as "Movie - 1080p") gives one row per movie. Each row reads only the files named after its video: <video>.nfo, <video>-poster.jpg, <video>-fanart.jpg, <video>.en.srt. Kodi reads these names when the source's option "Movies are in separate folders that match the movie title" is off; Plex, Jellyfin, Emby and Infuse are not tested yet.
+- poster.jpg, folder.jpg, fanart.jpg, movie.nfo and movie.xml in such a folder belong to no movie: the warning "Folder of several movies" lists them (Settings → Health Rules can turn it off).
+- The folder image, movie.xml, folder name and backdrop rules are off for these movies.
+- Read only in this version: the right-click fixes, Auto Repair, Rename Folder and Files and Move to Discard Folder skip these movies; Update, Open Folder and the reports work. The fixes come in the next version.
+- The movie panel says which video the row is.
 
 ## Updating single movies
 Right-click → **Update (no FFprobe)** ([[Ctrl+R]]) re-reads the movie or the selection; **Update (with FFprobe)** ([[Ctrl+Shift+R]]) also probes the video (one movie: a status line; several: a progress window with Cancel). After every repair, sync, fetch or delete the affected rows refresh by themselves.
@@ -350,6 +364,9 @@ With several movies selected, each line says how many movies have the problem, a
 | Too few / small backdrops | Fetch Backdrops…
 | Image proportions / size | Fix Image Proportions / Size…
 | folder.jpg differs from the poster | Copy poster → folder.jpg
+| folder.jpg missing (a poster exists) | Copy the poster to folder.jpg, or Fetch a different image for folder.jpg…
+| Several NFO files | Keep the one in use, delete the others…
+| NFO no program reads (rule off by default) | Delete it…
 | NFO errors, XML errors | show the errors (every error with its line)
 | Local title differs (NFO ↔ XML) | Make titles the same…
 | Collection missing / different | Fix Collection… (Collections tab)
@@ -401,7 +418,7 @@ Right-click a row, or press [[Shift+F10]] or the Menu key at the selected row. A
 - **Open online**: **Open on IMDb**, **Open on TMDB**, **Open on Fanart.tv**, **Open on OpenSubtitles.org**, **Open in Scraper**.
 - **Check & Repair**: **Health Status Report**, **Run Improvements Check**, **Auto Repair**.
 - **Update**: **Update (no FFprobe)** ([[Ctrl+R]]), **Update (with FFprobe)** ([[Ctrl+Shift+R]]).
-- **Remove from list**.
+- **Remove from list**; **Move to Discard Folder…** (moved into "_Discard (MediaClinic)" in the library, never deleted; Undo moves it back).
 Several movies: select with Ctrl+click, Shift+click, Shift+arrows or Shift+PageUp / PageDown / Home / End. The same menu runs the batch versions; longer runs show a progress window with Cancel.
 
 ## Double-click
@@ -466,7 +483,7 @@ TAB_IMAGES = """
 # Images
 
 ## Poster, folder and fanart
-**Fetch Poster/Folder…** shows your image next to the TMDB (and fanart.tv) posters; **Use This** downloads the full size to the poster (and folder.jpg when the folder uses one) after a backup. **Fetch Fanart…** does the same for the fanart. **Copy poster.jpg → folder.jpg** fixes folders whose folder.jpg differs; **Tools → Artwork → Copy poster.jpg → folder.jpg…** shows a preview first.
+**Fetch Poster/Folder…** shows your image next to the TMDB (and fanart.tv) posters; click an image to select it and **Save** (a double-click saves at once): **Save as** writes folder.jpg only, the poster only, or both, after a backup; the image the same size as yours is tagged Now. **Fetch Fanart…** does the same for the fanart. **Copy poster.jpg → folder.jpg** fixes folders whose folder.jpg differs; **Tools → Artwork → Copy poster.jpg → folder.jpg…** shows a preview first.
 - A download is checked before it replaces anything: a page that is not a picture, or a picture cut off, never replaces a good file.
 - The Fetch windows close with **Done** (or [[Esc]]); images applied before are kept. While a download runs, Done shows "Finishing…".
 
@@ -595,6 +612,7 @@ The defaults of the checkboxes: Settings → Ratings.
 - It copies the genres to the file that has none and turns <Genres>/<Genre> in an NFO into Kodi <genre> tags.
 - Movies without genres get them from TMDB (then OMDb), with a preview first.
 - Genres not in Settings → Genres are "custom": keep or delete them, or Right-click → **Add Custom Genre(s) to Settings**.
+- The standard list is TMDB's movie genres plus **Biography** (IMDb has it). "Biopic", "bio" and Biography in other languages count as Biography while it is in your list, else as History. **Reset to defaults** brings the standard list back.
 - **Tools → Ratings & Genres → Normalize Genres…** previews every change.
 **Check Genres Against TMDB…** looks up on TMDB the movies that already have genres and an ID, and lists only those whose genres differ (file → TMDB).
 - Where: Right-click → Metadata, or **Tools → Ratings & Genres → Check Genres Against TMDB…**.

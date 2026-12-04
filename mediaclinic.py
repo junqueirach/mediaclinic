@@ -1,12 +1,36 @@
 # =============================================================================
 # Metadata & MediaClinic
-# Version: 0.20.2                                              ### MODIFIED v0.20.2 ###
+# Version: 0.20.3                                              ### MODIFIED v0.20.3 ###
 # Author:  Luiz Junqueira & Claude AI
 # Contact: info@mediaclinic.dev                              ### MODIFIED v0.19.2 B49 ###
 #
 # CHANGELOG
 # ---------
-# v0.20.2 (current)                                         ### NEW v0.20.2 ###
+# v0.20.3 (current)                                         ### NEW v0.20.3 ###
+#   - Setup: copied from v0.20.2 (file names _v0_20_3). Plan: v0.20.3 progress map (Part 9h).
+#   - Testers' reports (2026-11-28 / 30): FP1 "folder.jpg missing" Fix lines say what they do (Copy the poster to
+#          folder.jpg / Fetch a different image for folder.jpg…); FP2 Fetch Poster/Folder "Save as" (folder.jpg only /
+#          Poster only / both; opened from "folder.jpg missing" it never replaces the poster; the message names what
+#          was not changed); FP3 the picker: click selects, one Save, double-click saves, 9-10 pt captions, "Now" tag
+#          (artwork_pick.py); EX1 Accept Issues for This Movie… + Tools → Accepted Exceptions… (rule_exceptions.py,
+#          rule_exceptions.json; the marks follow a renamed folder); NF1 a Fix for several NFO files and the rule
+#          stray_nfo (off in every preset) (nfo_extra.py); GN1 Biography in the default genres (+ migration
+#          v0203_biography; biopic / bio / translations → Biography while it is in the list); NE1 network errors name
+#          their cause (network_cause; DNS, certificate, refused, cut off, proxy, no network; app.log); DF1 Move to
+#          Discard Folder… — moved, never deleted, into "_Discard (MediaClinic)" with .nomedia / .ignore / .plexignore,
+#          skipped by the scans, Undo moves back; Tools → Open Discard Folder (discard_folder.py); PN1 the panel's
+#          poster on a slow share (late thumbnail shown, click retries, JPEG draft decode); PN2 no "(0 votes)";
+#          UW1 no missing-glyph box in the update window.
+#   - F6 (tester report TR6; the user's answers Q1–Q7, 2026-12-01): several movies in one folder — one row per movie,
+#          each reading a view of the folder with its own files only (_ItemListing; shared_folder.py); item key
+#          "<folder>|<video>" (row_key; a movie in its own folder keeps the folder key); rule shared_folder_files
+#          (movie.nfo / poster.jpg … belong to no movie); the folder rules off for these rows; READ ONLY in this
+#          release (right-click greyed, batch jobs skip, Auto Repair plans nothing, DF1 / Rename refuse, the backup
+#          step and image writes raise SharedFolderReadOnly); Quick Scan reads an older version's row of such a folder
+#          again once.
+#   - ST1: the backup size cleanup removes a run holding a read-only copy (rmtree_app_folder); the self-test and the
+#          harness remove their temp folders. ST2: timing checks — best of 3 with GC paused, limits against the PC.
+# v0.20.2
 #   - Setup: copied from v0.20.1 (file names _v0_20_2). Plan: v0.20.2 progress map.
 #   - LX2: Linux with Tk before 8.6.13 (Ubuntu 22.04) crashed at start (segmentation fault) once a colour emoji
 #          font was loaded; fontconfig now skips colour fonts for this process there (x11_skip_colour_fonts).
@@ -1193,6 +1217,7 @@ from settings_model import (
     classify_image_quality, normalize_lang_code,
     SUBTITLE_LANGUAGES,                  # v0.19.1 B15 — Hard-coded subtitles dialog
     API_PAUSE_SECONDS, api_failure_text, classify_http_status, classify_network_reason,   # v0.19.1 B22
+    network_cause,                                                    # v0.20.3 NE1
     poster_quality_sort_key              as _poster_quality_sort_key,
     fanart_quality_sort_key              as _fanart_quality_sort_key,
     poster_quality_sort_key_missing_last as _poster_quality_sort_key_missing_last,
@@ -1235,6 +1260,12 @@ from settings_dialog import programs_info_text as _sd_programs_info_text   # v0.
 from settings_dialog import DialogBase as _DialogBase, DialogFrame   ### NEW v0.19.4 L4 / I15a — one dialog frame ###
 import collection_rules as _cr                                   ### NEW v0.19.4 B110 — movie collections (pure) ###
 from genre_data  import GENRE_SYNONYMS as _GENRE_SYNONYMS, GENRE_TRANSLATIONS as _GENRE_TRANSLATIONS  ### NEW v0.18.3 ###
+from genre_data  import CONDITIONAL_SYNONYMS as _GENRE_CONDITIONAL                              ### NEW v0.20.3 GN1 ###
+import artwork_pick as _ap                                                                        ### NEW v0.20.3 FP2 / FP3 ###
+import nfo_extra as _nx                                                                           ### NEW v0.20.3 NF1 ###
+import rule_exceptions as _rx                                                                     ### NEW v0.20.3 EX1 ###
+import discard_folder as _df                                                                      ### NEW v0.20.3 DF1 ###
+import shared_folder as _sf                                                                       ### NEW v0.20.3 F6 ###
 import settings_model as _sm                                    ### NEW v0.20.0 HP1d ###
 import help_text   as _help                                      ### NEW v0.18.3 ###
 import mc_i18n      as _i18n                                     ### NEW v0.20.0 UI1a — interface texts EN / PT-BR / ES ###
@@ -1242,7 +1273,7 @@ import export_list as _export                                    ### NEW v0.18.3
 
 # ── App identity ──────────────────────────────────────────────────────────────
 APP_NAME    = "Metadata & MediaClinic"
-APP_VERSION = "0.20.2"                                           ### MODIFIED v0.20.2 ###
+APP_VERSION = "0.20.3"                                           ### MODIFIED v0.20.3 ###
 APP_AUTHOR  = "Luiz Junqueira & Claude AI"
 APP_EMAIL   = "info@mediaclinic.dev"                         ### MODIFIED v0.19.2 B49 — the project address ###
 APP_WEBSITE = "https://www.mediaclinic.dev"                      ### NEW v0.19.2 B49 (.dev = HTTPS only) ###
@@ -2156,13 +2187,16 @@ class BackupFailed(RuntimeError):                               ### NEW v0.19.2 
 
 
 def _backup_ok(movie_name, *file_paths):                         ### NEW v0.19.2 B40 ###
-    """Single action: True when every existing file was backed up (or none exists)."""
+    """Single action: True when every existing file was backed up (or none exists).
+    ### v0.20.3 F6 ### raises SharedFolderReadOnly for a file in a folder of several movies (read only for now)."""
+    shared_write_refused(*file_paths)
     existing = [p for p in file_paths if p and os.path.isfile(p)]
     return not existing or _make_backup(movie_name, *existing) is not None
 
 
 def _batch_backup_ok(movie_name, backup_folder_ref, *file_paths):   ### NEW v0.19.2 B40 ###
     """Batch variant of _backup_ok (one shared folder per run)."""
+    shared_write_refused(*file_paths)                            # v0.20.3 F6
     existing = [p for p in file_paths if p and os.path.isfile(p)]
     return not existing or _make_batch_backup(movie_name, backup_folder_ref, *existing) is not None
 
@@ -3110,6 +3144,100 @@ def classify_videos(lst):                                       ### NEW v0.19.2 
     return lst.video_cache
 
 
+### NEW v0.20.3 F6 — several movies in one folder (the user, 2026-12-01: Q1–Q7 as recommended) ###
+# A shared folder (shared_folder.plan: 2+ movies, not a stack, not versions) gives one row per movie. The row
+# reads a VIEW of the folder listing that holds only that movie's files (its video, "<video>.nfo",
+# "<video>-poster.jpg", "<video>.en.srt" …), so every reader (NFO, artwork, subtitles, video) finds that movie's
+# files and nothing else; folder-level files (movie.nfo, poster.jpg, folder.jpg, movie.xml) belong to no movie.
+# This release only READS such movies: every fix refuses them (shared_write_refused), the next release writes.
+class _ItemListing(_FolderListing):                              ### NEW v0.20.3 F6 ###
+    """The files of one movie inside a shared folder (a view of the folder's listing, no disk access)."""
+    __slots__ = ("item", "stem", "full")
+
+    def __init__(self, full, unit):
+        own = {n.lower() for n in unit["files"]}
+        self.path = full.path
+        self.files = {k: v for k, v in full.files.items() if k in own}
+        self.dirs = {}                       # extrafanart\, Subs\ … are the folder's, not one movie's
+        self.disc_cache = False
+        self.video_cache = None
+        self.error = full.error
+        self.item, self.stem, self.full = unit["item"], unit["stem"], full
+
+
+def shared_plan(lst):                                            ### NEW v0.20.3 F6 ###
+    """shared_folder.plan() of a folder listing, or None (one movie, a view, an unreadable folder)."""
+    if isinstance(lst, _ItemListing) or getattr(lst, "error", None):
+        return None
+    vids = lst.by_ext(VIDEO_EXTENSIONS)
+    if len(vids) < 2:
+        return None
+    return _sf.plan([f[0] for f in lst.files.values()], [(f[0], f[2]) for f in vids],
+                    os.path.basename(os.path.normpath(lst.path)))
+
+
+def item_listings(lst, plan=None):                               ### NEW v0.20.3 F6 ###
+    """[(video name, view)] for every movie of a shared folder; [] for a folder of one movie."""
+    p = plan if plan is not None else shared_plan(lst)
+    return [(u["item"], _ItemListing(lst, u)) for u in p["units"]] if p else []
+
+
+def item_listing(lst, item):                                     ### NEW v0.20.3 F6 ###
+    """The view of the movie *item* in the shared folder *lst*, or None."""
+    for it, v in item_listings(lst):
+        if it.lower() == (item or "").lower():
+            return v
+    return None
+
+
+def row_key(row):                                                ### NEW v0.20.3 F6 ###
+    """The item key of a row: the folder key; "<folder key>|<video>" for a movie in a shared folder."""
+    return _sf.item_key(_pkey(row.get("subfolder_path") or ""), row.get("item_video") or "")
+
+
+def is_shared_row(row):                                          ### NEW v0.20.3 F6 ###
+    return bool((row or {}).get("item_video"))
+
+
+class SharedFolderReadOnly(RuntimeError):                        ### NEW v0.20.3 F6 ###
+    def __init__(self, path=""):
+        super().__init__(_i18n.t("f6.not_yet") + (f": {path}" if path else ""))
+
+
+_SHARED_DIRS = set()             # folder keys of every shared folder a scan or the results cache showed this session
+_SHARED_SUBDIRS = ("extrafanart", "extrathumbs", "subs", ".actors")
+
+
+def note_shared_rows(rows):                                      ### NEW v0.20.3 F6 ###
+    """Remember the folders of shared-folder rows (never forgotten in a session: the guard errs on the safe side)."""
+    for r in rows or ():
+        if is_shared_row(r):
+            _SHARED_DIRS.add(_pkey(r.get("subfolder_path") or ""))
+
+
+def shared_folder_at(path):                                      ### NEW v0.20.3 F6 ###
+    """True when *path* (a file, or a folder) lies in a folder of several movies (or in its extrafanart\\,
+    Subs\\ …). A set lookup: no disk access, so a batch over a whole library costs nothing more."""
+    if not path or not _SHARED_DIRS:
+        return False
+    k = _pkey(path)
+    if k in _SHARED_DIRS:
+        return True
+    d = os.path.dirname(k)
+    if d in _SHARED_DIRS:
+        return True
+    return os.path.basename(d).lower() in _SHARED_SUBDIRS and os.path.dirname(d) in _SHARED_DIRS
+
+
+def shared_write_refused(*paths):                                ### NEW v0.20.3 F6 ###
+    """Raise SharedFolderReadOnly when a write would touch a folder of several movies (Q7: this release only
+    reads them). Called by the backup step every change makes first, and by the image / NFO writers."""
+    for p in paths:
+        if p and shared_folder_at(p):
+            logger.info(f"F6: write refused in a shared folder: {p}")
+            raise SharedFolderReadOnly(p)
+
+
 def _stack_title(lst):                                           ### NEW v0.20.0 RD10 ###
     """'Movie' for a multi-part movie 'Movie-CD1.mkv' + 'Movie-CD2.mkv' (Kodi's stack name: it reads 'Movie.nfo' and
     'Movie-poster.jpg' for the stack), else None.  Jellyfin reads movie.nfo / 'Movie-CD1.nfo' instead."""
@@ -3273,7 +3401,10 @@ def resolve_artwork(lst, kind, vb=None):
 def _art_default_path(lst, kind, vb):                            ### NEW v0.19.4 P3 (A1) ###
     """(path, style) where a NEW poster / fanart / folder image goes, in the folder's naming style (Kodi reads it).
     ### MODIFIED v0.20.0 F3c ### with programs ticked (Settings → Health Rules / Libraries… → Programs…): the name
-    every ticked program reads (media_profiles.write_name); nothing ticked: the folder's style as before."""
+    every ticked program reads (media_profiles.write_name); nothing ticked: the folder's style as before.
+    ### v0.20.3 F6 ### a movie in a folder of several movies: always "<video>-<kind>.jpg" (the only name Kodi reads there)."""
+    if isinstance(lst, _ItemListing):
+        return os.path.join(lst.path, f"{lst.stem}-{kind}.jpg"), "kodi"
     pn = _profile_art_path(lst, kind, vb)
     if pn:
         return pn
@@ -3439,6 +3570,7 @@ def _drop_tmp(tmp):
 def write_image_atomic(dest, data):                             ### NEW v0.19.4 B79 ###
     """Downloaded bytes → "<dest>.mctmp" → image check → os.replace.  Raises
     NotAnImageError or OSError; *dest* is then untouched."""
+    shared_write_refused(dest)                                  # v0.20.3 F6: a folder of several movies is read only
     tmp = f"{dest}.{threading.get_ident() % 100000}.mctmp"     # v0.20.2 PA15: one temp file per writer
     try:
         with open(tmp, "wb") as f:
@@ -4051,7 +4183,10 @@ def resolve_nfo(lst, sub_name, vb=None):
     VIDEO_TS.IFO / index.bdmv, or movie.nfo in the movie folder); MediaClinic
     also accepts "<folder name>.nfo" (its own layout, identical to the Kodi
     name when the video is named like the folder).  kodi_reads_it is False
-    when only a folder-named NFO exists and Kodi would look for another name."""
+    when only a folder-named NFO exists and Kodi would look for another name.
+    ### v0.20.3 F6 ### for a movie in a folder of several movies the name is its video's (never the folder's)."""
+    if isinstance(lst, _ItemListing):
+        sub_name = lst.stem
     for cl, n, kodi in _nfo_order(lst, sub_name, vb):             ### MODIFIED v0.19.2 F5 — movie.nfo first ###
         if cl.has(n):
             real = cl.files[n.lower()][0]
@@ -4083,6 +4218,8 @@ def _nfo_order(lst, sub_name, vb=None):                          ### NEW v0.19.2
     disc NFO (VIDEO_TS.nfo / index.nfo), movie.nfo (Kodi, Jellyfin and Emby
     read it first — user decision 2026-10-15), "<video>.nfo", then
     MediaClinic's "<folder>.nfo" (kodi_reads decided by the caller)."""
+    if isinstance(lst, _ItemListing):                             # v0.20.3 F6: the movie's name, not the folder's
+        sub_name = lst.stem
     disc = _disc_info(lst)
     vb = vb if vb is not None else _video_basename(lst)
     order = []
@@ -4250,6 +4387,34 @@ class SubEntry:
         return True
 
 
+class ItemEntry:                                                 ### NEW v0.20.3 F6 ###
+    """One movie of a folder of several movies in a Full Scan: the folder's entry plus that movie's view."""
+    __slots__ = ("path", "name", "root", "depth", "item", "stem", "view", "full")
+
+    def __init__(self, entry, view, full):
+        self.path, self.name = entry.path, entry.name
+        self.root, self.depth = getattr(entry, "root", None), getattr(entry, "depth", 1)
+        self.item, self.stem, self.view, self.full = view.item, view.stem, view, full
+
+    def is_dir(self):
+        return True
+
+
+def entry_key(entry):                                            ### NEW v0.20.3 F6 ###
+    """The item key of a scan entry (row_key of the row it builds)."""
+    return _sf.item_key(_pkey(entry.path), getattr(entry, "item", ""))
+
+
+def expand_shared_entries(entries, listings):                    ### NEW v0.20.3 F6 ###
+    """The scan entries with every folder of several movies replaced by one ItemEntry per movie (in place order)."""
+    out = []
+    for e in entries:
+        lst = listings.get(e.path)
+        views = item_listings(lst) if lst is not None else []
+        out += [ItemEntry(e, v, lst) for _it, v in views] if views else [e]
+    return out
+
+
 def library_of(path, libraries=None):
     """The library a folder belongs to: the deepest library folder above it (a movie can sit deeper since
     v0.19.6 TR5); a folder outside every library: its parent."""
@@ -4409,7 +4574,10 @@ def naming_row_fields(lst, sub_name, vb=None):                   ### NEW v0.19.2
                              f"rename it to '{vb}-{key}…' for Kodi")
     extra = extra_art_names(lst, vb)                             # v0.20.0 RD9: one helper
     extra_dirs = sorted(lst.dirs[d].rsplit(os.sep, 1)[-1] for d in lst.dirs if d in _nc.EXTRA_FOLDERS)
+    _stray = _nx.stray([f[0] for k, f in lst.files.items() if k.endswith(".nfo")], [n for n, _p in nfos]   # v0.20.3 NF1
+                       + ([n for n in lst.files if n.endswith(".nfo")] if _lone_nfo(lst) else []))
     return {"nfo_all": [n for n, _p in nfos], "nfo_all_differ": differ, "xml_notes": xml_notes,
+            "nfo_stray": _stray,                                                                  # v0.20.3 NF1
             "art_notes": art_notes, "extra_art": extra, "extra_dirs": extra_dirs, **servers,
             "has_extrafanart": _nc.EXTRAFANART_DIR in lst.dirs,          # v0.20.1 checkup: extra_dirs never held it
             **actor_row_fields(lst, nfos[0][1] if nfos else None),      # v0.20.1 AC1
@@ -5680,6 +5848,10 @@ def rn_store_repath(old, new):                                   ### NEW v0.20.2
     if hit:
         no_collection_load(movies)
         _sc.save_no_collection(NO_COLL["movies"])
+    _ex = [dict(e) for e in rule_exceptions()]                   # v0.20.3 EX1: accepted exceptions follow too
+    if _rx.rekey(_ex, ko, kn, os.path.basename(os.path.normpath(new))):
+        rule_exceptions_save(_ex)
+        hit = True
     return ch or hit
 
 
@@ -6886,6 +7058,15 @@ def _get_valid_genres():
     return {g.strip() for g in raw.splitlines() if g.strip()}
 
 
+def genre_synonym(lower):                                        ### NEW v0.20.3 GN1 ###
+    """The standard genre a synonym stands for, or None.  "biopic" / "bio" and the translations of Biography give
+    Biography while it is in the user's genre list (Settings → Genres), else History (as before)."""
+    c = _GENRE_CONDITIONAL.get(lower)
+    if c:
+        return c[0] if c[0].lower() in {g.lower() for g in _get_valid_genres()} else c[1]
+    return _GENRE_SYNONYMS.get(lower)
+
+
 def normalize_genre(raw):
     """Normalize a single genre string to its canonical form.
     ### NEW v0.16.0 — translation lookup added before synonym map ###
@@ -6896,8 +7077,9 @@ def normalize_genre(raw):
     if lower in _GENRE_TRANSLATIONS:
         return _GENRE_TRANSLATIONS[lower]
     # Step 1: check synonym map (case-insensitive)
-    if lower in _GENRE_SYNONYMS:
-        return _GENRE_SYNONYMS[lower]
+    _syn = genre_synonym(lower)                                  # v0.20.3 GN1
+    if _syn:
+        return _syn
     # Title-case it and see if it matches a known genre
     title = s.title()
     valid = _get_valid_genres()
@@ -7069,7 +7251,7 @@ def classify_genres(genres):
             return display, STATUS_WARN
         lower = g.lower()
         # Check synonym map first — if it maps to a valid genre, it just needs normalizing
-        canonical = _GENRE_SYNONYMS.get(lower)
+        canonical = genre_synonym(lower)                         # v0.20.3 GN1
         if canonical:
             # Synonym exists but genre hasn't been normalized yet → warn
             if canonical != g:
@@ -7893,8 +8075,22 @@ _REFUSAL_KINDS = ("daily_limit", "invalid_key")
 def api_failure_message(service, kind):                         ### NEW v0.19.1 B22 ###
     """"<message> <advice>" for a service + failure kind (never contains a key)."""
     other = (" " + _i18n.t("uf.tmdb_ratings_still_work_c20a").strip()) if service == "omdb" else ""   # v0.20.0 AU23
-    m, a = api_failure_text(_SERVICE_LABEL.get(service, service), kind, other)
+    m, a = api_failure_text(_SERVICE_LABEL.get(service, service), kind, other,
+                            cause=_LAST_NET_CAUSE.get(service) if kind == "offline" else None)   # v0.20.3 NE1
     return f"{m} {a}"
+
+
+_LAST_NET_CAUSE = {}                                             # v0.20.3 NE1: service → the cause of its last network error
+
+
+def _note_network_error(service, reason):                       ### NEW v0.20.3 NE1 ###
+    """Remember the real cause of a network error for the message, and write the technical reason to app.log
+    (the message alone said "No internet connection" for a DNS blocker, a certificate problem or a VPN)."""
+    cause = network_cause(reason)
+    _LAST_NET_CAUSE[service] = cause
+    logger.info(f"{_SERVICE_LABEL.get(service, service)}: network error — {cause or 'cause unknown'}: "
+                f"{type(reason).__name__}: {reason}")
+    return cause
 
 
 def classify_api_failure(service, exc=None, data=None):          ### NEW v0.19.1 B22 ###
@@ -7916,10 +8112,13 @@ def classify_api_failure(service, exc=None, data=None):          ### NEW v0.19.1
         return classify_http_status(exc.code, str(body.get("Error") or body.get("status_message")
                                                   or body.get("error message") or ""))   # "error message": fanart.tv
     if isinstance(exc, _ue.URLError):
-        return classify_network_reason(str(exc.reason))
+        _k = classify_network_reason(str(exc.reason))
+        _note_network_error(service, exc.reason)                 # v0.20.3 NE1
+        return _k
     if isinstance(exc, (TimeoutError, _so.timeout)):
         return "timeout"
     if isinstance(exc, (ConnectionError, OSError)):
+        _note_network_error(service, exc)                        # v0.20.3 NE1
         return "offline"
     return None
 
@@ -8692,6 +8891,14 @@ def rescan_or_keep(prior, use_ffprobe=None, force_ffprobe=False):   ### NEW v0.1
     lst = _FolderListing(prior["subfolder_path"])
     if lst.error:
         return keep_unreadable_row(prior, lst.error), True
+    item = prior.get("item_video")                               ### NEW v0.20.3 F6 — a movie in a folder of several movies ###
+    if item:
+        view = item_listing(lst, item)
+        if view is None and shared_plan(lst) is not None:        # this movie's video is gone: its row says so
+            view = _ItemListing(lst, {"item": item, "stem": prior.get("item_stem") or os.path.splitext(item)[0],
+                                      "files": []})
+        if view is not None:
+            return scan_item_row(prior["subfolder_path"], prior["subfolder"], view, lst, use_ffprobe, force_ffprobe), False
     return scan_one_subfolder(prior["subfolder_path"], prior["subfolder"], use_ffprobe, force_ffprobe, lst), False
 
 
@@ -8700,10 +8907,36 @@ def scan_one_subfolder(sub_path, sub_name, use_ffprobe=None, force_ffprobe=False
     return {**row_defaults(), **_scan_one_subfolder(sub_path, sub_name, use_ffprobe, force_ffprobe, listing)}
 
 
-def _scan_one_subfolder(sub_path, sub_name, use_ffprobe=None, force_ffprobe=False, listing=None):   # listing: E24
+def scan_item_row(sub_path, sub_name, view, full, use_ffprobe=None, force_ffprobe=False):   ### NEW v0.20.3 F6 ###
+    """The row of one movie in a folder of several movies: its files only (the view)."""
+    r = {**row_defaults(), **_scan_one_subfolder(sub_path, sub_name, use_ffprobe, force_ffprobe, view, full=full)}
+    note_shared_rows([r])
+    return r
+
+
+def scan_folder_rows(sub_path, sub_name, use_ffprobe=None, force_ffprobe=False, listing=None):   ### NEW v0.20.3 F6 ###
+    """[rows] of one folder: one row, or one per movie of a folder of several movies."""
+    lst = listing or _FolderListing(sub_path)
+    views = item_listings(lst)
+    if not views:
+        return [scan_one_subfolder(sub_path, sub_name, use_ffprobe, force_ffprobe, lst)]
+    return [scan_item_row(sub_path, sub_name, v, lst, use_ffprobe, force_ffprobe) for _it, v in views]
+
+
+def shared_row_fields(view, full):                               ### NEW v0.20.3 F6 ###
+    """The keys of a movie in a folder of several movies (empty values for a normal row: row_defaults)."""
+    p = shared_plan(full) or {"units": [], "folder_meta": []}
+    return {"item_video": view.item, "item_stem": view.stem,
+            "shared_items": [u["item"] for u in p["units"]],
+            "shared_folder_meta": list(p["folder_meta"])}
+
+
+def _scan_one_subfolder(sub_path, sub_name, use_ffprobe=None, force_ffprobe=False, listing=None, full=None):   # listing: E24
     """Full scan of a single subfolder. Returns result dict.
     force_ffprobe=True runs FFprobe regardless of the global use_ffprobe setting.
     ### MODIFIED v0.18.4 — one directory listing per movie (_FolderListing) ###
+    ### v0.20.3 F6 ### listing may be the view of one movie in a folder of several movies (_ItemListing); *full*
+    is then the folder's listing (the Quick Scan signature and the scan time stay per folder).
     """
     forget_read_caches(sub_path)                                 ### NEW v0.19.4 fix 11 — Update rereads the files ###
     if force_ffprobe:
@@ -8789,7 +9022,8 @@ def _scan_one_subfolder(sub_path, sub_name, use_ffprobe=None, force_ffprobe=Fals
     movie_year_raw = get_movie_year_from_files(
         nfo_path if ne else None, xml_path if xe else None)
     movie_name = get_movie_name_from_files(
-        nfo_path if ne else None, xml_path if xe else None, sub_name)
+        nfo_path if ne else None, xml_path if xe else None,
+        lst.stem if isinstance(lst, _ItemListing) else sub_name)   # v0.20.3 F6: a movie of a shared folder: its video name
     movie_year = get_movie_year_display(
         nfo_path if ne else None, xml_path if xe else None)
 
@@ -8808,8 +9042,8 @@ def _scan_one_subfolder(sub_path, sub_name, use_ffprobe=None, force_ffprobe=Fals
         "date_added": date_added, "date_added_src": date_added_src,   ### NEW v0.19.3 B63 ###
         "year_premiered_diff": _yp_diff,                         ### NEW v0.19.5 B126 ###
         "struct_issues": [list(x) for x in struct_issues], "struct_fixable": struct_fixable,   ### NEW v0.19.3 I8 ###
-        "scan_mtime": lst.newest_mtime(),
-        "scan_sig": folder_signature(sub_path, lst),             ### NEW v0.19.4 B85 ###
+        "scan_mtime": (full or lst).newest_mtime(),             # v0.20.3 F6: per folder (full = the folder's listing)
+        "scan_sig": folder_signature(sub_path, full or lst),     ### NEW v0.19.4 B85 ###
         **collection_fields(nfo_path if ne else None, xml_path if xe else None),   ### NEW v0.19.4 B110a ###
         **cert_fields(nfo_path if ne else None, xml_path if xe else None),         ### NEW v0.20.2 CR ###
         "coll_tmdb": None, "title_langs": [], "tmdb_titles": {},   ### NEW v0.19.4 B110b / B110f fill them (online) ###
@@ -8864,6 +9098,8 @@ def _scan_one_subfolder(sub_path, sub_name, use_ffprobe=None, force_ffprobe=Fals
         "nfo_art_links": nfo_online_art_kinds(nfo_path if ne else None),   ### NEW v0.20.0 RD9 ###
         "duplicate_of": [],
     }
+    if full is not None and isinstance(lst, _ItemListing):     ### NEW v0.20.3 F6 ###
+        _row.update(shared_row_fields(lst, full))
     _refill_audio_row(_row)                                    ### NEW v0.19.1 B16 ###
     _apply_health(_row)
     return _row
@@ -8916,6 +9152,8 @@ def row_defaults():                                              ### NEW v0.19.4
         "id_check": None,                                       ### NEW v0.19.0 ###
         "genre_source": "", "genre_only_in_xml": False,          ### NEW v0.19.1 ###
         "genre_only_in_nfo": False, "genre_nfo_wrong_tags": False,
+        # v0.20.3 F6 — a movie in a folder of several movies ("" / [] = a movie in its own folder)
+        "item_video": "", "item_stem": "", "shared_items": [], "shared_folder_meta": [],
     }
     # ### NEW v0.19.2 B27 ### — every other key a fresh scan row has, with the
     # "nothing found" values of the scan's stub row, so a row cached by an older
@@ -8946,6 +9184,8 @@ def _results_from_json(data):
         "xml_reader_gaps": [],                                   ### NEW v0.20.0 KR1.4 ###
         # v0.19.2 F5 — naming intelligence                    ### NEW v0.19.2 F5 ###
         "nfo_all": [], "nfo_all_differ": False, "xml_notes": [], "art_notes": [], "extra_art": [], "extra_dirs": [],
+        "nfo_stray": [],                                                                          # v0.20.3 NF1
+        "health_accepted": [],                                                                    # v0.20.3 EX1
         "actors_state": "", "actors_counts": {}, "actors_mismatch": [], "actors_orphans": [], "actors_dir": "",   # v0.20.1 AC1 ("" = not read yet)
         "has_extrafanart": None,                                 # v0.20.1 EA: None = not read yet (the tool looks on disk)
         "extra_art_alpha": {},                                                                       # v0.20.1 EA2
@@ -10648,6 +10888,37 @@ def health_tooltip_lines(row, width=90):                       ### NEW v0.19.3 B
     return "\n".join(out)
 
 
+_RULE_EX = {"items": None, "index": {}}                         # v0.20.3 EX1: loaded on first use
+
+
+def rule_exceptions():                                           ### NEW v0.20.3 EX1 ###
+    """The accepted exceptions (list of dicts), loaded once."""
+    if _RULE_EX["items"] is None:
+        items = _sc.load_rule_exceptions(logger)
+        _RULE_EX["index"] = _rx.index(items)
+        _RULE_EX["items"] = items
+    return _RULE_EX["items"]
+
+
+def rule_exceptions_save(items):                                 ### NEW v0.20.3 EX1 ###
+    """Keep and write the exceptions; False when the file could not be written."""
+    _RULE_EX["items"] = list(items)
+    _RULE_EX["index"] = _rx.index(_RULE_EX["items"])
+    return _sc.save_rule_exceptions(_RULE_EX["items"])
+
+
+def rule_exception_key(row):                                     ### NEW v0.20.3 EX1 ###
+    """The item key of an exception: the movie folder; "<folder>|<video>" for a movie in a folder of several
+    movies (F6, row_key)."""
+    return row_key(row)
+
+
+def rule_exception_codes(row):                                   ### NEW v0.20.3 EX1 ###
+    """The rule codes the user accepted for this movie."""
+    rule_exceptions()
+    return _RULE_EX["index"].get(rule_exception_key(row), frozenset())
+
+
 def _apply_health(row, rules=None, settings=None):             ### NEW v0.18.4 ###
     """Evaluate the rule engine for one row and store status, errors, warnings
     and the combined reasons list on the row.  Returns the status."""
@@ -10657,6 +10928,14 @@ def _apply_health(row, rules=None, settings=None):             ### NEW v0.18.4 #
     status, errs, warns = compute_movie_health_detailed(
         row, rules if rules is not None else SETTINGS.get("health_rules", {}),
         settings if settings is not None else SETTINGS)
+    _acc = []                                                    ### NEW v0.20.3 EX1 — the user's accepted exceptions ###
+    _codes = rule_exception_codes(row)
+    if _codes:
+        errs, _ae = _rx.split(errs, _codes, reason_code)
+        warns, _aw = _rx.split(warns, _codes, reason_code)
+        _acc = _ae + _aw
+        status = _rx.status_of(errs, warns)
+    row["health_accepted"] = _acc
     row["health_status"]   = status
     row["health_errors"]   = errs
     row["health_warnings"] = warns
@@ -10669,6 +10948,7 @@ def finalize_results(results):                                 ### NEW v0.18.4 #
     list (no I/O, fast).  ### MODIFIED v0.19.0 — image status re-derived from
     the cached facts so stale "corrupt" flags and old quality minimums never
     survive a load, a Recompute or a Save & Apply ###"""
+    note_shared_rows(results)                                    # v0.20.3 F6: the write guard knows these folders
     _detect_duplicates(results)
     _COLL_SPELLINGS.clear(); _COLL_SPELLINGS.update(_cr.spellings_index(results))   ### NEW v0.19.4 B110c ###
     _COLL_CHOSEN.clear(); _COLL_CHOSEN.update(_cr.chosen_names(results, COLL_CACHE,     ### NEW v0.19.4 fix 5 ###
@@ -11290,8 +11570,10 @@ class ImageFixDialog(_DialogBase):                               ### NEW v0.19.2
     def _find_online(self):
         kind, row, app = self._kind.get(), self._row, self._app
         self.destroy()
-        fn = app._fetch_fanart if kind == "fanart" else app._fetch_poster_folder
-        ui_post(lambda: fn([row]))
+        if kind == "fanart":
+            ui_post(lambda: app._fetch_fanart([row]))
+        else:                                                    # v0.20.3 FP2: fixing folder.jpg → folder.jpg only
+            ui_post(lambda: app._fetch_poster_folder([row], origin=_ap.ORIGIN_FOLDER if kind == "folder" else "menu"))
 
     def _apply(self):
         if self._src is None or self._working:
@@ -14764,6 +15046,8 @@ _AR_LABELS = {
 def _auto_repair_plan(row, settings=None, rules=None):
     """Pure: the ordered list of (code, label) actions Auto Repair would run
     for *row* under the enabled Health Rules.  Images are never planned."""
+    if is_shared_row(row):                                       # v0.20.3 F6: read only for now (Q7)
+        return []
     s = settings if settings is not None else SETTINGS
     rules = effective_rules(row, rules if rules is not None else (s.get("health_rules") or {}), s)   # v0.19.6 TR1 (audit)
     on = lambda k, d=True: bool(rules.get(k, d))
@@ -15803,8 +16087,8 @@ READ_ERROR_NOTE = "could not be read in the last scan — showing the previous s
 
 
 def rows_under(prev_by_key, folder):                             ### NEW v0.20.2 PA1 ###
-    """The previous rows (a {_pkey(path): row} map) of the movie folders inside *folder* — a folder of folders
-    (A–Z letters) that could not be read keeps them, as one unreadable movie folder keeps its row (B88)."""
+    """The previous rows (a {_pkey(path): row} or {row_key: row} map) of the movie folders inside *folder* — a folder
+    of folders (A–Z letters) that could not be read keeps them, as one unreadable movie folder keeps its row (B88)."""
     base = _pkey(folder).rstrip("\\/") + os.sep
     return [r for k, r in prev_by_key.items() if k.startswith(base)]
 
@@ -15981,21 +16265,35 @@ def merge_unfinished_rows(rows, prior_rows, keep_unlisted=False):   ### NEW v0.1
     ### NEW v0.20.0 AU9 (pre-build audit) ### keep_unlisted=True (a save WHILE the scan runs: closing the app, the
     throttled saves): the previous rows the scan has not reached yet are kept too — closing during the listing
     phase saved only the other libraries' rows, and the scanned libraries' cache was lost."""
-    prev = {_pkey(r["subfolder_path"]): r for r in prior_rows if r.get("subfolder_path")}
-    out, seen = [], set()
+    prev = {row_key(r): r for r in prior_rows if r.get("subfolder_path")}   # v0.20.3 F6: item keys
+    out, seen, seen_dirs = [], set(), set()
     for r in rows:
-        k = _pkey(r.get("subfolder_path") or "")
-        seen.add(k)
+        k = row_key(r)
+        seen.add(k); seen_dirs.add(_sf.folder_of_key(k))
         if r.get("scan_mtime") is None:
             out.append(prev.get(k, r))
         else:
             out.append(r)
-    if keep_unlisted:
-        out += [r for k, r in prev.items() if k not in seen]
+    if keep_unlisted:                                    # F6: a folder the scan reached replaces all its old rows
+        out += [r for k, r in prev.items() if k not in seen and _sf.folder_of_key(k) not in seen_dirs]
     return out
 
 
 _CTX_COUNT_RE = re.compile(r"(\s+—\s+\d[\d.,]*(?:\s+(?:of|de)\s+\d[\d.,]*)?(?:\s+[\w-]+)*|\s+\(\d+\))$")   ### NEW v0.19.4 B101; v0.20.0 UI1c PT / ES ###
+
+
+def ctx_read_only_texts():                                       ### NEW v0.20.3 F6 ###
+    """The words of the right-click entries that only open, show or re-read (they stay for a movie in a folder of
+    several movies; every other entry writes and waits for the next version)."""
+    T = _i18n.t
+    pre = lambda key, **kw: T(key, **kw).split("@@")[0].split("999")[0].strip()
+    return tuple(x for x in (
+        T("act.open_folder"), T("ctx.play_video"), T("ctx.edit_nfo"), T("ctx.open_poster"),
+        pre("ctx.open_file", name="@@"), T("ctx.open_nfo"), T("ctx.open_xml"),
+        pre("ctx.nfo_errors", n=999), pre("ctx.xml_errors", n=999), T("ctx.copy_name"),
+        T("ctx.open_imdb"), T("ctx.open_tmdb"), T("ctx.open_fanarttv"), T("ctx.open_opensubs"),
+        T("ctx.health_report"), T("act.update_no_ff"), T("act.update_ff"), T("ctx.remove_from_list"),
+        T("ex1.ctx")) if x)
 
 
 def ctx_action_key(label):                                       ### NEW v0.19.4 B101 ###
@@ -16112,6 +16410,7 @@ def _metadata_targets(row, settings=None):                       ### NEW v0.20.0
 # two files, and the collections (they are read from the NFO) are off; rating and votes conflicts inside
 # movie.xml stay (the audit of 2026-11-13)
 XML_ONLY_RULES_OFF = ("missing_nfo", "corrupt_nfo", "nfo_name_not_kodi", "id_not_kodi", "nfo_unescaped_amp", "multiple_nfo_files",
+                      "stray_nfo",                                                  # v0.20.3 NF1
                       "nfo_online_art_links",                                       # v0.20.0 RD9
                       "genre_only_in_xml", "genre_only_in_nfo", "genre_nfo_wrong_tags", "year_premiered_differ",
                       "imdb_id_partial", "tmdb_id_partial", "title_mismatch", "collection_mismatch", "collection_artwork",
@@ -16182,7 +16481,16 @@ def effective_rules(row, rules, settings=None):                   ### NEW v0.19.
     _poff = profile_rules_off(media_programs(_lib_root_of(row), settings), settings)   # v0.20.0 F3c / 6h
     if _poff:
         rules = dict(rules, **{k: False for k in _poff})
+    if is_shared_row(row):                                       ### NEW v0.20.3 F6 (Q4 / Q5) ###
+        rules = dict(rules, **{k: False for k in SHARED_ROW_RULES_OFF})
     return rules
+
+
+### NEW v0.20.3 F6 — rules about the FOLDER, off for a movie in a folder of several movies: no program has a per-movie
+# folder image (Q5), movie.xml cannot describe several movies (Q4), the folder name belongs to all of them, the
+# backdrops (extrafanart\, backdrop.jpg) are the folder's ###
+SHARED_ROW_RULES_OFF = ("missing_folder", "poster_folder_identical", "folder_name_mismatch", "multiple_video_files",
+                        "insufficient_backdrops", "backdrop_too_small") + NFO_ONLY_RULES_OFF
 
 
 def _not_read_yet(row, kind):                                     ### NEW v0.20.0 XB1 ###
@@ -16200,6 +16508,12 @@ def row_needs_reread(row, settings=None):                         ### NEW v0.20.
     lib = _lib_root_of(row)
     return ((_not_read_yet(row, "xml") and xml_in_use(lib, settings))
             or (_not_read_yet(row, "nfo") and nfo_in_use(lib, settings)))
+
+
+def shared_row_outdated(row):                                    ### NEW v0.20.3 F6 ###
+    """A row of a folder of several movies saved by an older version (one row, "Multiple video files"): Quick
+    Scan reads the folder again once, so each movie gets its own row."""
+    return not row.get("item_video") and (row.get("video_count") or 0) >= 2 and not row.get("video_group")
 
 
 def library_active(path, settings=None):                        ### NEW v0.20.0 5j ###
@@ -16662,8 +16976,13 @@ class _BatchJob:                                                 ### NEW v0.19.3
         _ro0 = _sc.read_only_mark()                             ### NEW v0.20.0 RD1 ###
         ### MODIFIED v0.20.1 RV13 ### the loop is bulk_engine.run_steps (same order, Cancel, errors "<name>: <error>",
         # progress after every item); new: Pause, Skip reasons, checkpoints
+        def _step(item):                                        ### NEW v0.20.3 F6 — a movie in a shared folder: skipped ###
+            _r = item.get("row", item) if isinstance(item, dict) else None
+            if is_shared_row(_r) and not getattr(self, "reads_only", False):
+                raise _bulk.Skip(_i18n.t("f6.skip"))
+            return step(self, item)
         res = _bulk.run_steps(
-            self.items, lambda item: step(self, item), name_of=self.name_of,
+            self.items, _step, name_of=self.name_of,
             control=_bulk.BulkControl(cancelled=self.cancelled, paused=self.paused),
             on_progress=(lambda k, n: self.prog.advance(k)) if self.prog else None,
             checkpoint=(lambda r: self.checkpoint(self)) if self.checkpoint else None,
@@ -16672,6 +16991,8 @@ class _BatchJob:                                                 ### NEW v0.19.3
         self.errors.extend(res.errors)
         self.skipped, self.skipped_items = res.skipped, res.skipped_items
         self.service_notes = _service_run_summary()               # v0.20.1 B20: read before the service run ends
+        if self.skipped.get(_i18n.t("f6.skip")):                  ### NEW v0.20.3 F6 ###
+            logger.info(f"{self.label}: {self.skipped[_i18n.t('f6.skip')]} movie(s) in a shared folder skipped (read only)")
         if getattr(self, "after_steps", None):                   ### NEW v0.19.4 fix 15 — same worker, same backup run ###
             try:
                 self.after_steps(self)
@@ -17295,6 +17616,8 @@ register_action("ignored_folders", _spec("IGNORED_MENU_LABEL"), lambda app: app.
 register_action("statistics", ("📊", "act.statistics"), lambda app: app._show_statistics(), needs_results=True)
 register_action("duplicates", ("👯", "act.duplicates"), lambda app: app._show_duplicates(), needs_results=True)
 register_action("not_dup_manage", _spec("NOT_DUP_MANAGE_LABEL"), lambda app: NotDuplicateManageDialog(app))
+register_action("rule_exceptions", ("✓", "act.rule_exceptions"), lambda app: AcceptedExceptionsDialog(app))   ### NEW v0.20.3 EX1 ###
+register_action("open_discard", ("🗑", "act.open_discard"), lambda app: app._open_discard_folders())   ### NEW v0.20.3 DF1 ###
 register_action("recompute_health", ("♻", "act.recompute_health"), lambda app: app._recompute_health(), needs_results=True)
 register_action("save_results", ("💾", "act.save_results"), lambda app: app._save_scan_results(), needs_results=True)
 register_action("open_results", ("📂", "act.open_results"), lambda app: app._open_scan_results(), needs_results=True)
@@ -17401,7 +17724,7 @@ TOOLS_MENU = ["export_list",
               "backup_history",
               ("results", "💾", "tm.scan_results", None,
                ["save_results", "open_results", "recompute_health", "refresh_icons"]),
-              "choose_columns", "not_dup_manage"]
+              "choose_columns", "not_dup_manage", "rule_exceptions", "open_discard"]   # v0.20.3 EX1, DF1
 
 
 def tools_menu_ids(entries=None):                                ### NEW v0.20.1 TM1 ###
@@ -17475,6 +17798,127 @@ class NotDuplicateDialog(_DialogBase):                           ### NEW v0.19.3
         else:
             self._app._unmark_not_dup([p for v, _x, p in self._vars if not v.get()])
         self.destroy()
+
+
+class AcceptExceptionDialog(_DialogBase):                       ### NEW v0.20.3 EX1 (a tester report) ###
+    """Accept one movie as an exception to one or more health rules ("below 720p: no better copy exists"); the rules
+    stay on for every other movie. One tick per rule the movie breaks (and the ones accepted before, ticked: untick
+    to undo), a note, Save."""
+    _BG = C_BG; _FG = C_TEXT
+
+    def __init__(self, app, row):
+        super().__init__(app)
+        self._app, self._row = app, row
+        self.title(_i18n.t("ex1.title"))
+        self.configure(bg=self._BG)
+        self.transient(app)
+        self.resizable(False, False)
+        self.bind("<Escape>", lambda e: self.destroy())
+        name = row.get("movie_name") or row.get("subfolder", "")
+        tk.Label(self, text=name, bg=self._BG, fg=C_ACCENT, font=("Helvetica", 11, "bold")).pack(anchor="w", padx=16, pady=(14, 2))
+        tk.Label(self, text=_i18n.t("ex1.intro"), bg=self._BG, fg=C_SUBTEXT, font=("Helvetica", 9), justify="left",
+                 wraplength=px(520)).pack(anchor="w", padx=16, pady=(0, 8))
+        key = rule_exception_key(row)
+        done = {e["code"]: e for e in rule_exceptions() if e["key"] == key}
+        by_code = {}
+        for r in list(row.get("health_accepted") or []) + list(row.get("health_reasons") or []):
+            c = reason_code(r)
+            if c and c not in _rx.NOT_ACCEPTABLE and c not in by_code:
+                by_code[c] = r
+        self._vars = {}
+        fr = tk.Frame(self, bg=self._BG); fr.pack(fill="x", padx=16)
+        for c, r in by_code.items():
+            v = tk.BooleanVar(value=c in done)
+            self._vars[c] = v
+            tk.Checkbutton(fr, text=reason_text(r), variable=v, bg=self._BG, fg=self._FG, selectcolor=C_SURFACE,
+                           activebackground=self._BG, activeforeground=self._FG, anchor="w", justify="left",
+                           wraplength=px(500), font=("Helvetica", 9)).pack(fill="x", anchor="w")
+        if not by_code:
+            tk.Label(fr, text=_i18n.t("ex1.none"), bg=self._BG, fg=C_DIM).pack(anchor="w")
+        tk.Label(self, text=_i18n.t("ex1.note"), bg=self._BG, fg=C_SUBTEXT, font=("Helvetica", 9)).pack(anchor="w", padx=16, pady=(10, 2))
+        self._note = tk.Entry(self, bg=C_SURFACE, fg=self._FG, insertbackground=self._FG, relief="flat", width=60)
+        self._note.insert(0, next((e["note"] for e in done.values() if e.get("note")), ""))
+        self._note.pack(fill="x", padx=16)
+        bf = tk.Frame(self, bg=self._BG); bf.pack(fill="x", padx=16, pady=(12, 14))
+        tk.Button(bf, text=_i18n.t("mc.close_cbdd"), bg=C_SURFACE2, fg=self._FG, relief="flat", cursor="hand2",
+                  command=self.destroy).pack(side="right")
+        tk.Button(bf, text=_i18n.t("ex1.save"), bg=C_OK, fg=C_BG, relief="flat", cursor="hand2",
+                  font=("Helvetica", 9, "bold"), command=self._save).pack(side="right", padx=(0, 8))
+        self._key, self._name = key, name
+
+    def _save(self):
+        if self._app._busy(self.title()):                        # rule 2.8: rows change after a save
+            return
+        items = [dict(e) for e in rule_exceptions()]
+        want = {c for c, v in self._vars.items() if v.get()}
+        have = {e["code"] for e in items if e["key"] == self._key}
+        note = self._note.get().strip()
+        _rx.remove(items, [(self._key, c) for c in have - want])
+        for e in items:                                           # a changed note reaches the kept ones too
+            if e["key"] == self._key and e["code"] in want:
+                e["note"] = note
+        for c in want - have:
+            _rx.add(items, self._key, c, self._name, note, time.strftime("%Y-%m-%d"))
+        if not rule_exceptions_save(items):
+            messagebox.showerror(self.title(), _i18n.t("ex1.save_failed"), parent=self)
+            return
+        logger.info(f"Accepted exceptions for '{self._name}': {sorted(want) or 'none'}")
+        self.destroy()
+        self._app._exceptions_changed([self._key])
+
+
+class AcceptedExceptionsDialog(_DialogBase):                     ### NEW v0.20.3 EX1 ###
+    """Tools → Accepted Exceptions…: every movie accepted as an exception to a rule, with Remove (undo)."""
+    _BG = C_BG; _FG = C_TEXT
+
+    def __init__(self, app):
+        super().__init__(app)
+        self._app = app
+        self.title(_i18n.t("ex1.list_title"))
+        self.configure(bg=self._BG)
+        self.transient(app)
+        self.resizable(True, True)
+        self.bind("<Escape>", lambda e: self.destroy())
+        tk.Label(self, text=_i18n.t("ex1.list_head"), bg=self._BG, fg=C_ACCENT,
+                 font=("Helvetica", 11, "bold")).pack(anchor="w", padx=16, pady=(14, 6))
+        fr = tk.Frame(self, bg=self._BG); fr.pack(fill="both", expand=True, padx=16)
+        cols = (("movie", _i18n.t("au.nd.movie"), 220), ("rule", _i18n.t("ex1.col_rule"), 260),
+                ("note", _i18n.t("ex1.col_note"), 200), ("at", _i18n.t("au.nd.at"), 90))
+        self._tv = ttk.Treeview(fr, columns=[c for c, _l, _w in cols], show="headings", height=10, selectmode="extended")
+        for c, l, w in cols:
+            self._tv.heading(c, text=l); self._tv.column(c, width=w, anchor="w")
+        self._tv.pack(side="left", fill="both", expand=True)
+        sb = ttk.Scrollbar(fr, orient="vertical", command=self._tv.yview); sb.pack(side="right", fill="y")
+        self._tv.configure(yscrollcommand=sb.set)
+        bf = tk.Frame(self, bg=self._BG); bf.pack(fill="x", padx=16, pady=(10, 14))
+        tk.Button(bf, text=_i18n.t("mc.close_cbdd"), bg=C_SURFACE2, fg=self._FG, relief="flat", cursor="hand2",
+                  command=self.destroy).pack(side="right")
+        tk.Button(bf, text=_i18n.t("mc.remove_db37"), bg=C_ERR, fg=C_BG, relief="flat", cursor="hand2",
+                  command=self._remove).pack(side="right", padx=(0, 8))
+        self._fill()
+        _remember_window(self, "AcceptedExceptionsDialog", resizable=True)
+
+    def _fill(self):
+        self._tv.delete(*self._tv.get_children())
+        rows = {rule_exception_key(r): r for r in list(self._app._results) + list(getattr(self._app, "_inactive_rows", []) or [])}
+        self._items = list(rule_exceptions())
+        for i, e in enumerate(self._items):
+            r = rows.get(e["key"])
+            name = (r.get("movie_name") or r.get("subfolder")) if r else (e.get("name") or e["key"])
+            rule = next((reason_text(x) for x in (r.get("health_accepted") or []) if reason_code(x) == e["code"]), e["code"]) if r else e["code"]
+            self._tv.insert("", "end", iid=str(i), values=(name, rule, e.get("note", ""), e.get("added", "")))
+
+    def _remove(self):
+        sel = [self._items[int(i)] for i in self._tv.selection()]
+        if not sel or self._app._busy(self.title()):            # rule 2.8
+            return
+        items = [dict(e) for e in rule_exceptions()]
+        _rx.remove(items, [(e["key"], e["code"]) for e in sel])
+        if not rule_exceptions_save(items):
+            messagebox.showerror(self.title(), _i18n.t("ex1.save_failed"), parent=self)
+            return
+        self._app._exceptions_changed([e["key"] for e in sel])
+        self._fill()
 
 
 class NotDuplicateManageDialog(_DialogBase):                     ### NEW v0.19.3 B64 ###
@@ -19555,9 +19999,13 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
     _TMDB_FALLBACK_THUMB = "https://image.tmdb.org/t/p/w300"
     _TMDB_BASE_ORIG      = "https://image.tmdb.org/t/p/original"
 
-    def __init__(self, parent, row_data, image_mode, tmdb_key, tmdb_id, imdb_id=None):
+    def __init__(self, parent, row_data, image_mode, tmdb_key, tmdb_id, imdb_id=None, origin="menu"):
         super().__init__(parent)
         self.applied     = False
+        self._origin     = origin                                ### NEW v0.20.3 FP2 — where it was opened from ###
+        self._save_as    = None                                  # FP2: tk.StringVar of the "Save as" choice (poster mode)
+        self._local_wh   = (0, 0)                                # FP3: the current image's size (the "Now" tag)
+        self._kb_sel     = []                                    # FP3: the "✓ Selected" label of each image
         self._row        = row_data
         self._mode       = image_mode
         self._key        = tmdb_key
@@ -19601,6 +20049,9 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
             tk.Checkbutton(self, text=_i18n.t("art.show_all", name=_lg), variable=self._all_langs_var,
                            command=self._on_all_langs, bg=C_BG, fg=C_TEXT, selectcolor=C_SURFACE, activebackground=C_BG,
                            font=("Helvetica", 9)).pack(anchor="w", padx=12)
+
+        if is_poster:                                                    ### NEW v0.20.3 FP2 — "Save as" ###
+            self._save_as_bar()
 
         for _seq, _d in (("<Left>", -1), ("<Right>", 1)):               ### NEW v0.20.1 TF4 — arrows choose, Enter uses ###
             self.bind(_seq, lambda e, d=_d: self._kb_move(d))
@@ -19681,8 +20132,13 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
                                     state="disabled",
                                     command=self._page_more)
         self._more_btn.pack(side="left", padx=6)
+        self._save_btn = tk.Button(bf, text=_i18n.t("fp.save"),        ### NEW v0.20.3 FP3 — select, then ONE Save ###
+                                   bg=C_OK, fg=C_BG, relief="flat", cursor="hand2",
+                                   font=("Helvetica", 9, "bold"), padx=10, pady=4, state="disabled",
+                                   command=lambda: self._kb_use(False))
+        self._save_btn.pack(side="left", padx=6)
         self._make_done_button(bf,                              ### MODIFIED v0.19.1 B18 — was "Cancel" ###
-                  bg=C_OK, fg=C_BG,
+                  bg=C_SURFACE2, fg=C_TEXT,                     # v0.20.3 FP3: Save is the main button now
                   relief="flat", cursor="hand2",
                   font=("Helvetica", 9, "bold"),
                   padx=10, pady=4).pack(side="left", padx=6)
@@ -19716,16 +20172,25 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
                             self._row.get("fanart_exists", False))
         fname = os.path.basename(path) or ("poster.jpg" if self._mode == "poster" else "fanart.jpg")   ### v0.19.1 B23 ###
 
+        _fold = ("\n\n" + self._folder_line()) if self._mode == "poster" else ""   ### NEW v0.20.3 FP2 — folder.jpg too ###
+        if self._mode == "poster" and self._save_as is not None:     # FP2: the start choice from the real targets
+            try:
+                _tg, _rm = artwork_targets_for_fetch(self._row.get("subfolder_path", ""), "poster")
+                _hf = bool(_ap.split_targets(_tg)[1])
+                ui_post(lambda h=_hf: self._refine_save_as(h))
+            except OSError:
+                pass
         if not exists or not path or not os.path.isfile(path):
             ui_post(lambda: self._local_info_lbl.configure(
-                text=_i18n.t("mc.not_found_3a94", fname=fname)))
+                text=_i18n.t("mc.not_found_3a94", fname=fname) + _fold))
             return
         try:
             sz    = os.path.getsize(path)
             pil   = self._load_pil(path, self._LOCAL_MAX_W, self._LOCAL_MAX_H)   ### MODIFIED v0.19.4 B99b — no PhotoImage in the worker ###
             w, h  = get_image_wh(path)
+            self._local_wh = (w or 0, h or 0)                    # v0.20.3 FP3: plain data for the "Now" tag
             ratio = _friendly_ratio(w, h)
-            info  = f"{fname}\n{w}×{h}  ({ratio})\n{format_size(sz)}"
+            info  = f"{fname}\n{w}×{h}  ({ratio})\n{format_size(sz)}" + _fold
             def _show(im=pil, t=info):
                 if not self.winfo_exists():        # v0.19.1 I10: closed before the preview loaded
                     return
@@ -19737,6 +20202,102 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
         except Exception as ex:
             ui_post(lambda: self._local_info_lbl.configure(
                 text=_i18n.t("mc.preview_error_7114", fname=fname)))
+
+    # ── v0.20.3 FP2 / FP3: Save as, the folder image line, select-then-save ──
+    def _save_as_bar(self):                                        ### NEW v0.20.3 FP2 ###
+        """"Save as: folder.jpg only / Poster only / Poster and folder.jpg" — which files one Save writes.  No bar when
+        the folder image is not written at all (Infuse alone): Poster only, as before."""
+        row = self._row
+        sp = row.get("subfolder_path", "")
+        progs = media_programs(library_of(sp)) if sp else ()
+        self._folder_offered = not (progs and not _mp.uses("folder", progs))
+        if not self._folder_offered:
+            return
+        rules = SETTINGS.get("health_rules", {}) or {}
+        reasons = [str(r) for r in (row.get("health_reasons") or [])]
+        poster_bad = any(r.startswith(("Corrupt poster image", "Poster/folder quality below minimum")) for r in reasons)
+        both = bool(row.get("poster_exists")) and bool(row.get("folder_exists"))
+        differs = both and not rules.get("poster_folder_identical", False) and _poster_folder_differ(row)
+        pname = os.path.basename(row.get("poster_path") or "").lower()
+        kodi_style = bool(pname) and not pname.startswith("poster.")
+        by_default = (bool(row.get("folder_exists")) or not kodi_style
+                      or not rules.get("folder_optional_with_kodi_poster", True))
+        self._sa_args = (self._origin, bool(row.get("poster_exists")), bool(row.get("folder_exists")), True, differs,
+                         poster_bad)                             # the worker refines the start (_refine_save_as)
+        start = _ap.initial_save_as(*self._sa_args, folder_by_default=by_default)
+        self._save_as = tk.StringVar(value=start)
+        self._save_as_touched = False
+        bar = tk.Frame(self, bg=C_BG); bar.pack(pady=(6, 0))
+        tk.Label(bar, text=_i18n.t("fp.save_as"), bg=C_BG, fg=C_SUBTEXT,
+                 font=("Helvetica", 9, "bold")).pack(side="left", padx=(0, 6))
+        for c in _ap.SAVE_CHOICES:
+            tk.Radiobutton(bar, text=_i18n.t("fp.choice." + c), variable=self._save_as, value=c,
+                           command=self._save_as_changed, bg=C_BG, fg=C_TEXT, selectcolor=C_SURFACE,
+                           activebackground=C_BG, activeforeground=C_TEXT,
+                           font=("Helvetica", 9)).pack(side="left", padx=4)
+        if self._origin == _ap.ORIGIN_FOLDER_MISSING and start == _ap.SAVE_FOLDER:
+            tk.Label(self, text=_i18n.t("fp.note_poster_kept", name=os.path.basename(row.get("poster_path") or "")
+                                        or "poster.jpg"),
+                     bg=C_BG, fg=C_DIM, font=("Helvetica", 9)).pack()
+
+    def _save_as_changed(self):                                    ### NEW v0.20.3 FP2 ###
+        self._save_as_touched = True
+        self._update_save_btn()
+
+    def _refine_save_as(self, folder_by_default):                  ### NEW v0.20.3 FP2 — Tk thread ###
+        """The start choice from the REAL targets (artwork_targets_for_fetch, listed in the worker): the file-name guess
+        of _save_as_bar may differ (a Kodi folder without a poster …); never after the user changed the choice."""
+        if self._save_as is None or getattr(self, "_save_as_touched", True) or not self.winfo_exists():
+            return
+        self._save_as.set(_ap.initial_save_as(*self._sa_args, folder_by_default=folder_by_default))
+        self._update_save_btn()
+
+    def _folder_line(self):                                        ### NEW v0.20.3 FP2 — worker thread ###
+        """The folder image under the current poster: its name, size and file size, or "folder.jpg · missing"."""
+        fp = self._row.get("folder_path") or ""
+        try:
+            if self._row.get("folder_exists") and fp and os.path.isfile(fp):
+                fw, fh = get_image_wh(fp)
+                return f"{os.path.basename(fp)}\n{fw}×{fh}  ({_friendly_ratio(fw, fh)})\n{format_size(os.path.getsize(fp))}"
+        except OSError:
+            pass
+        return _i18n.t("fp.folder_missing", name=os.path.basename(fp) or "folder.jpg")
+
+    def _now_tag(self, img):                                       ### NEW v0.20.3 FP3 ###
+        """The translated "Now" tag when an online image has the size of the current file, else ""."""
+        w, h = self._local_wh
+        return _i18n.t("fp.now") if _ap.same_as_now(img.get("width", 0), img.get("height", 0), w, h) else ""
+
+    def _bind_pick(self, w, idx):                                  ### NEW v0.20.3 FP3 ###
+        """A click selects the image, a double-click saves it (on the cell and everything in it)."""
+        w.bind("<Button-1>", lambda e, i=idx: self._kb_mark(i))
+        w.bind("<Double-Button-1>", lambda e, i=idx: (self._kb_mark(i), self._kb_use(False)))
+        try:
+            w.configure(cursor="hand2")
+        except tk.TclError:
+            pass
+        for c in w.winfo_children():
+            self._bind_pick(c, idx)
+
+    def _update_save_btn(self):                                    ### NEW v0.20.3 FP3 ###
+        """The Save button says what it will do: "Save #2 as folder.jpg"; disabled with nothing to choose."""
+        b = getattr(self, "_save_btn", None)
+        if b is None:
+            return
+        try:
+            if not getattr(self, "_kb_cells", None):
+                b.configure(state="disabled", text=_i18n.t("fp.save"))
+                return
+            n = self._page * self._page_size + getattr(self, "_kb_i", 0) + 1
+            if self._mode != "poster":
+                key = "fp.save_fanart"
+            elif self._save_as is None:
+                key = "fp.save_poster"
+            else:
+                key = _ap.save_label_key(self._save_as.get())
+            b.configure(state="normal", text=_i18n.t(key, n=n))
+        except tk.TclError:
+            pass
 
     # ── Online image list (async) ─────────────────────────────────────────────
     def _load_tmdb_images(self):
@@ -19798,6 +20359,12 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
                             highlightcolor=C_ACCENT)
             except tk.TclError:
                 pass
+        for k, lbl in enumerate(getattr(self, "_kb_sel", [])):      ### NEW v0.20.3 FP3 — "✓ Selected" ###
+            try:
+                lbl.configure(text=_i18n.t("fp.selected") if k == self._kb_i else "")
+            except tk.TclError:
+                pass
+        self._update_save_btn()
         return self._kb_i
 
     def _kb_move(self, delta):
@@ -19878,6 +20445,7 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
                 w.destroy()
             self._photo_refs.clear()
             self._kb_cells, self._kb_cols = [], 4                       ### NEW v0.20.1 TF4 ###
+            self._kb_sel = []                                           # v0.20.3 FP3
 
             if not ph:
                 tk.Label(self._grid_frame,
@@ -19922,17 +20490,13 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
                              width=14, height=8,
                              font=("Helvetica",8)).pack(padx=4, pady=(6,2))
 
-                tk.Label(cell,
-                         text=f"#{rank}  [{badge}]\n{detail}",           ### MODIFIED v0.19.1 I10 ###
-                         bg=C_ROW_ALT, fg=C_SUBTEXT,
-                         font=("Consolas", 7)).pack()
-                tk.Button(cell, text=_i18n.t("mc.use_this_af60"),
-                          bg=C_OK, fg=C_BG,
-                          relief="flat", cursor="hand2",
-                          font=("Helvetica", 8, "bold"),
-                          padx=6, pady=3,
-                          command=lambda u=orig: self._apply_image(u)
-                          ).pack(pady=(3,8))
+                _l1, _l2 = _ap.caption_lines(rank, badge, detail, self._now_tag(img))   ### MODIFIED v0.20.3 FP3 ###
+                tk.Label(cell, text=f"{_l1}\n{_l2}", bg=C_ROW_ALT, fg=C_SUBTEXT, justify="center",
+                         font=("Helvetica", 9)).pack(padx=4)            # was Consolas 7 on one line (tester: too small)
+                _sel = tk.Label(cell, text="", bg=C_ROW_ALT, fg=C_ACCENT, font=("Helvetica", 9, "bold"))
+                _sel.pack(pady=(2, 6))
+                self._kb_sel.append(_sel)
+                self._bind_pick(cell, idx)                              # FP3: click selects, double-click saves
 
             self._status_lbl.configure(
                 text=_i18n.t("mc.page_showing_of_previews_1a53", v=self._page+1, v2=start+1, total=total, n=len(self._images), count=count))
@@ -19957,6 +20521,7 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
                 w.destroy()
             self._photo_refs.clear()
             self._kb_cells, self._kb_cols = [], 1                       ### NEW v0.20.1 TF4 ###
+            self._kb_sel = []                                           # v0.20.3 FP3
 
             if not ph:
                 tk.Label(self._grid_frame,
@@ -20001,23 +20566,21 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
 
                 info_f = tk.Frame(row_f, bg=row_bg)
                 info_f.pack(side="left", fill="both", expand=True, pady=6)
-                tk.Label(info_f,
-                         text=f"#{rank}   [{badge}]   {detail}",             ### MODIFIED v0.19.1 I10 ###
-                         bg=row_bg, fg=C_TEXT,
-                         font=("Consolas", 9), anchor="w"
-                         ).pack(fill="x", padx=4, pady=(6,2))
-                tk.Button(info_f, text=_i18n.t("mc.use_this_fanart_7d81"),
-                          bg=C_OK, fg=C_BG,
-                          relief="flat", cursor="hand2",
-                          font=("Helvetica", 9, "bold"),
-                          padx=10, pady=5,
-                          command=lambda u=orig: self._apply_image(u)
-                          ).pack(anchor="w", padx=4, pady=4)
+                _l1, _l2 = _ap.caption_lines(rank, badge, detail, self._now_tag(img))   ### MODIFIED v0.20.3 FP3 ###
+                tk.Label(info_f, text=_l1, bg=row_bg, fg=C_TEXT, font=("Helvetica", 10, "bold"),
+                         anchor="w").pack(fill="x", padx=4, pady=(6, 0))
+                tk.Label(info_f, text=_l2, bg=row_bg, fg=C_SUBTEXT, font=("Helvetica", 10),
+                         anchor="w").pack(fill="x", padx=4)
+                _sel = tk.Label(info_f, text="", bg=row_bg, fg=C_ACCENT, font=("Helvetica", 9, "bold"), anchor="w")
+                _sel.pack(fill="x", padx=4, pady=(2, 4))
+                self._kb_sel.append(_sel)
+                self._bind_pick(row_f, idx)                             # FP3: click selects, double-click saves
 
             self._status_lbl.configure(
                 text=_i18n.t("mc.page_showing_of_previews_1a53", v=self._page+1, v2=start+1, total=total, n=len(self._images), count=count))
             self._update_nav_buttons()
             self._canvas.yview_moveto(0)
+            self._kb_mark(0)                                            # v0.20.3 FP3: the first one selected, Save on
 
         ui_post(_build)
 
@@ -20029,6 +20592,7 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
         if getattr(self, "_dl_busy", 0):                           # C21: a download is running
             return
         _label = "Fetch Poster/Folder" if self._mode == "poster" else "Fetch Fanart"   ### I1 ###
+        _choice = self._save_as.get() if (self._mode == "poster" and self._save_as is not None) else None   # v0.20.3 FP2
         self._status_lbl.configure(text=_i18n.t("mc.downloading_full_resolution_552a"))
         self.update_idletasks()
 
@@ -20039,6 +20603,17 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
         def _worker_run():
             ### MODIFIED v0.19.4 B100 — the folder listing and the backup run here, not on the Tk thread ###
             targets, to_remove = artwork_targets_for_fetch(sp, self._mode)   ### MODIFIED v0.19.1 B23 — Kodi naming ###
+            _keep = []
+            if _choice:                                           ### NEW v0.20.3 FP2 — only what "Save as" says ###
+                _pt, _ft = _ap.split_targets(targets)
+                _fb = None
+                if not _ft:                                       # Kodi naming, folder.jpg optional: written when asked
+                    _fb, _frm = artwork_write_target(sp, "folder")
+                    if _frm:
+                        to_remove = list(to_remove) + [_frm]
+                _keep = [n for n in _ap.not_changed(_choice, _pt, _ft, _fb) if os.path.isfile(os.path.join(sp, n))]
+                targets = _ap.targets_for(_choice, _pt, _ft, _fb)
+                to_remove = _ap.removals_for(targets, to_remove)
             existing = [t for t in targets + to_remove if os.path.isfile(t)]
             _ref = [None]
             if existing:
@@ -20087,6 +20662,8 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
             _msg = _i18n.t("au.saved_list") + "\n" + "\n".join(os.path.basename(t) for t in saved)       ### MODIFIED v0.19.2 B47 ###
             if failed:
                 _msg += "\n\n" + "\n".join(_i18n.t("au.not_written", f=os.path.basename(t), e=e) for t, e in failed)
+            if _keep:                                                   # v0.20.3 FP2: what was NOT changed
+                _msg += "\n\n" + _i18n.t("fp.not_changed", names=", ".join(_keep))
             _box = messagebox.showwarning if failed else messagebox.showinfo
             if getattr(self, "_kb_quiet", False) and not failed:        ### NEW v0.20.1 TF4 — Ctrl+Enter: no message ###
                 _box = lambda *a, **k: None
@@ -20496,9 +21073,9 @@ class _FetchBackdropDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):        ###
 
             badge, detail = image_entry_text(img)                    ### MODIFIED v0.19.1 I10 ###
             text_lbl = tk.Label(info_f,
-                     text=f"#{rank}   [{badge}]   {detail}",
+                     text=f"#{rank}   [{badge}]   {detail}",           # v0.20.3 FP3: Helvetica 10 (was Consolas 9)
                      bg=base_bg, fg=self._TXT,
-                     font=("Consolas", 9), anchor="w",
+                     font=("Helvetica", 10), anchor="w",
                      cursor="hand2")
             text_lbl.pack(fill="x", padx=4, pady=(6, 2))
             text_lbl.bind("<Button-1>", lambda e, gi=global_idx: self._select_tmdb(gi))
@@ -21861,7 +22438,9 @@ B70_GAP = 16                                                    ### NEW v0.19.3 
 _CHIP_BG = C_SURFACE                                            ### NEW v0.19.3 B70 — FFmpeg / FFprobe chip ###
 
 
-_FIX_ISSUE_ORDER = ("poster", "fanart", "backdrops", "images", "copy", "nfo_err", "xml_err",
+_FIX_ISSUE_ORDER = ("poster", "folder_copy", "folder_fetch", "fanart",   # v0.20.3 FP1: the copy first (no download)
+                    "backdrops", "images", "copy", "nfo_err", "xml_err",
+                    "nfo_multi", "nfo_stray",                                  # v0.20.3 NF1
                     "title",                                    # v0.19.3 B60
                     "collection", "collection_gone", "collection_xml", "collection_art", "collection_old",   # v0.19.4 B110c / g; fix 3c / 6 / 15
                     "dup",                                      # v0.19.3 B64
@@ -21873,10 +22452,15 @@ _FIX_ISSUE_ORDER = ("poster", "fanart", "backdrops", "images", "copy", "nfo_err"
                     "actors",                                   # v0.20.1 AC3
                     "ids_wrong",                                # v0.20.1 T2
                     "ids_search", "ids_norm", "ratings",
+                    "cert",                                     # v0.20.3: missing since v0.20.2 CR (the line was never offered)
                     "xml2nfo", "genres", "genres_fill", "year_fill", "ffprobe", "replace_posters",   # v0.20.1 L1
                     "audio", "subs_find", "subs", "audio_none", "auto")
 _FIX_ISSUE_LABELS = {
     "poster": "Poster / folder image missing → Fetch Poster/Folder…",
+    "folder_copy": "folder.jpg missing → Copy the poster to folder.jpg",                       ### NEW v0.20.3 FP1 ###
+    "folder_fetch": "folder.jpg missing → Fetch a different image for folder.jpg…",            ### NEW v0.20.3 FP1 ###
+    "nfo_multi": "Several NFO files → Keep the one in use, delete the others…",                ### NEW v0.20.3 NF1 ###
+    "nfo_stray": "NFO no program reads → Delete it…",                                          ### NEW v0.20.3 NF1 ###
     "fanart": "Fanart missing → Fetch Fanart…",
     "backdrops": "Too few / small backdrops → Fetch Backdrops…",
     "images": "Image proportions / size → Fix Image Proportions / Size…",   ### MODIFIED v0.19.4 B108 (B74 found it) ###
@@ -21923,6 +22507,7 @@ _FIX_KEY_BY_CODE = {
     "id_not_kodi": "uniqueid",                                   # v0.20.1 BF2: its own tool (was "auto", KR1.1)
     "id_wrong": "ids_wrong", "id_check": "ids_search",           # v0.20.1 T2 / R8
     "cert_settings": "cert",                                     # v0.20.2 CR
+    "multiple_nfo_files": "nfo_multi", "stray_nfo": "nfo_stray",   # v0.20.3 NF1
     "xml_tags_old_readers": "auto",                              # v0.20.0 KR1.4: Auto Repair adds the tags
     # v0.20.1 R7: no_actor_info is mapped by its text (only "links" has a fix: Download Actor Photos)
     "lang_not_ok": ("audio", "subs"), "required_audio_language": "audio_none",        # v0.20.1 R7; v0.20.2 LW: + subs
@@ -21978,8 +22563,11 @@ def _fix_issue_keys(row, settings=None):
         if "is not a year" in r or "is out of range (1888" in r:
             keys.add("year_fill")
             continue
-        if r == "Missing folder image" and row.get("poster_exists"):
-            keys.add("copy")                                        # offline: the poster becomes folder.jpg
+        if r == "Missing folder image" and row.get("poster_exists"):   ### MODIFIED v0.20.3 FP1 (a tester report) ###
+            # was "copy" (labelled "folder.jpg differs from the poster") + "poster" (Fetch Poster/Folder, which replaced
+            # the poster too): now two lines that say what they do — copy the poster, or fetch an image for folder.jpg only
+            keys.update(("folder_copy", "folder_fetch"))
+            continue
         if r.startswith("Poster/folder quality below minimum") and row.get("poster_exists"):
             keys.add("replace_posters")
         # v0.20.1: the same keys for a reason without a code (UI1a: a cached row gives the same fixes)
@@ -22636,11 +23224,24 @@ class _CollectionArtDialog(DialogFrame):                          ### NEW v0.19.
         _BatchJob(app, [name], "Collection Artwork", name_of=lambda it: it).run(_step, _finish)
 
 
+def panel_rating_text(d):                                        ### NEW v0.20.3 PN2 ###
+    """The panel's rating line: '7.7  (12,345 votes)', or the rating alone when the files hold no votes (a tester's
+    screenshot showed '7.7 (0 votes)')."""
+    rating = d.get("rating_str") or "-"
+    try:
+        votes = int(d.get("votes_int") or 0)
+    except (TypeError, ValueError):
+        votes = 0
+    return _i18n.t("panel.rating_val", rating=rating, votes=_i18n.num(votes)) if votes > 0 else rating
+
+
 class _MoviePanel(tk.Frame):
     """Right of the table: the selected movie at a glance, its issues with Fix
     buttons, its files and the common actions.  Built only on the Tk thread;
     the poster thumbnail is read in a worker (plain PIL image back)."""
     POSTER = (150, 225)
+    POSTER_WAIT_FAST = 200        # v0.20.3 PN1: 200 × 50 ms = 10 s, then "slow to load — click to retry"
+    POSTER_WAIT_LATE = 100        # v0.20.3 PN1: then every 0.5 s for 50 s more: a late thumbnail still shows
 
     def __init__(self, app, parent):
         super().__init__(parent, bg=_PANEL_BG, width=PANEL_W)
@@ -22760,15 +23361,17 @@ class _MoviePanel(tk.Frame):
         tk.Label(info, text=badge[0], font=("Helvetica", 9, "bold"), bg=badge[1], fg=C_BG, padx=6, pady=1
                  ).pack(anchor="w", pady=(0, 6))
         for lab, val in ((T("panel.genres"), d.get("genre_display") or "—"),
-                         (T("panel.rating"), T("panel.rating_val", rating=d.get("rating_str", "-"),
-                                               votes=_i18n.num(d.get("votes_int") or 0))),
+                         (T("panel.rating"), panel_rating_text(d)),          # v0.20.3 PN2
                          (T("panel.video"), f"{d.get('video_quality', '—')}  {d.get('video_ext', '')}".strip()),
                          (T("panel.library"), os.path.basename(os.path.normpath(_lib_root_of(d) or "")) or "—")):
             tk.Label(info, text=lab, font=("Helvetica", 8), bg=_PANEL_BG, fg=C_DIM, anchor="w").pack(fill="x")
             tk.Label(info, text=val, font=("Helvetica", 9), bg=_PANEL_BG, fg=C_TEXT, anchor="w", justify="left",
                      wraplength=px(PANEL_W - self.POSTER[0] - 40)).pack(fill="x", pady=(0, 3))
         self._load_poster(d)
-        iss = ctx_fix_issues([d], SETTINGS)
+        if is_shared_row(d):                                      ### NEW v0.20.3 F6 — which video, and read only ###
+            self._line("ⓘ " + T("f6.panel", video=d.get("item_video"), n=len(d.get("shared_items") or []) or 2),
+                       fg=C_DIM)
+        iss = [] if is_shared_row(d) else ctx_fix_issues([d], SETTINGS)   # F6: no Fix buttons (the next version)
         reasons = list(d.get("health_reasons") or [])
         if reasons:
             self._section(T("panel.issues_n", n=len(reasons)))
@@ -22776,6 +23379,12 @@ class _MoviePanel(tk.Frame):
                 self._line("• " + reason_text(r), fg=C_WARN if st != "error" else C_ERR)   # v0.20.0 UI1c
             if len(reasons) > 10:
                 self._line(T("panel.more", n=len(reasons) - 10), fg=C_DIM)
+        _acc = list(d.get("health_accepted") or [])               ### NEW v0.20.3 EX1 ###
+        if _acc:
+            self._section(T("ex1.panel", n=len(_acc)))
+            for r in _acc[:6]:
+                self._line("✓ " + reason_text(r), fg=C_DIM)
+            self._line(T("ex1.panel_hint"), fg=C_DIM)
         if iss:
             self._section(T("panel.fixes"))
             for key, lbl, irows in iss[:8]:
@@ -22956,6 +23565,7 @@ class _MoviePanel(tk.Frame):
                 pass
 
     def _load_poster(self, d):
+        self._poster_d = d                                       # v0.20.3 PN1: a click on "slow to load" retries
         path = d.get("poster_path") if d.get("poster_exists") else (d.get("folder_path") if d.get("folder_exists") else None)
         if not path or not _PIL_AVAILABLE:
             self._poster.configure(text=_i18n.t("panel.poster.none"))
@@ -22969,6 +23579,10 @@ class _MoviePanel(tk.Frame):
         def work():
             try:
                 with _PILImage.open(path) as im:
+                    try:
+                        im.draft("RGB", self.POSTER)            # v0.20.3 PN1: a JPEG decodes at 1/2–1/8 (2000×3000 → 250×375)
+                    except Exception:
+                        pass
                     im = im.convert("RGB")
                     im.thumbnail(self.POSTER)
                     im.load()
@@ -22980,20 +23594,43 @@ class _MoviePanel(tk.Frame):
         self._poll_poster(gen, 0)
 
     def _poll_poster(self, gen, tries):
-        """Tk thread: wait (≤ 10 s) for the worker's thumbnail."""
+        """Tk thread: wait for the worker's thumbnail — 10 s at 50 ms, then (v0.20.3 PN1, a tester report: "poster not
+        loaded" next to a 1.3 MB poster on a NAS) "slow to load — click to retry" while it keeps waiting every 0.5 s
+        for 50 s more, so a thumbnail that arrives late still shows; only then "not loaded" (a click retries)."""
         if gen != self._gen or not self.winfo_exists():
             return
         got = self._poster_ready
         if got is not None and got[0] == gen:
             self._poster_ready = None
             self._set_poster(gen, got[1])
-        elif tries < 200:
+        elif tries < self.POSTER_WAIT_FAST:
             self.after(50, lambda: self._poll_poster(gen, tries + 1))
+        elif tries < self.POSTER_WAIT_FAST + self.POSTER_WAIT_LATE:
+            if tries == self.POSTER_WAIT_FAST:
+                self._poster_retry_text("panel.poster.slow")
+            self.after(500, lambda: self._poll_poster(gen, tries + 1))
         else:
-            try:
-                self._poster.configure(text=_i18n.t("panel.poster.not_loaded"))   # D21: the share did not answer in time
-            except tk.TclError:
-                pass
+            self._poster_retry_text("panel.poster.not_loaded")    # D21: the share did not answer in time
+
+    def _poster_retry_text(self, key):                           ### NEW v0.20.3 PN1 ###
+        """Show *key* on the poster and let a click load it again."""
+        try:
+            self._poster.configure(text=_i18n.t(key), cursor="hand2")
+            self._poster.bind("<Button-1>", lambda e: self._retry_poster())
+        except tk.TclError:
+            pass
+
+    def _retry_poster(self):                                     ### NEW v0.20.3 PN1 ###
+        d = getattr(self, "_poster_d", None)
+        if d is None:
+            return
+        try:
+            self._poster.unbind("<Button-1>")
+            self._poster.configure(cursor="")
+        except tk.TclError:
+            return
+        self._gen += 1                                           # an older load that ends now is not shown over it
+        self._load_poster(d)
 
     def _set_poster(self, gen, im):
         if gen != self._gen or not self.winfo_exists():
@@ -23004,7 +23641,9 @@ class _MoviePanel(tk.Frame):
                 return
             self._poster_pil = im                                # v0.20.1 SN3: the overlay draws on it
             self._ph = _PILImageTk.PhotoImage(im)
-            self._poster.configure(image=self._ph, text="", width=im.width, height=im.height)   # no "loading…" on the poster
+            self._poster.configure(image=self._ph, text="", width=im.width, height=im.height,   # no "loading…" on the poster
+                                   cursor="")
+            self._poster.unbind("<Button-1>")                    # v0.20.3 PN1: no retry on a loaded poster
             if getattr(self, "_act_on", False):                  # SN3: the poster arrived while the ring turns
                 self._act_on = False
                 self._act_render()
@@ -25175,7 +25814,7 @@ class App(tk.Tk):
         lines = [f"{_n(len(genres), 'genre')}" + (f" — from {_src}" if _src else "") + ":"]
         for g in genres:
             n = normalize_genre(g)
-            canonical = _GENRE_SYNONYMS.get(g.lower())
+            canonical = genre_synonym(g.lower())                     # v0.20.3 GN1
             in_valid = (g in valid or g.title() in valid or
                         n in valid or n.lower() in {v.lower() for v in valid})
             if canonical and canonical != g:
@@ -25441,6 +26080,9 @@ class App(tk.Tk):
         multi = len(self._ctx_sel) > 1
         if single and multi and not reason:
             reason = _i18n.t("ctx.one_only")
+        if (getattr(self, "_ctx_shared", False) and fn is not None and not reason    ### NEW v0.20.3 F6 (Q7) ###
+                and not any(t and t in label for t in getattr(self, "_ctx_ro", ()))):
+            reason = _i18n.t("f6.not_yet")                        # writes: the next version; reading stays
         key = ctx_action_key(label)
         if fn is None or reason:
             self._ctx_entries.setdefault(key, (label, None, reason or _i18n.t("ctx.not_available")))
@@ -25485,6 +26127,8 @@ class App(tk.Tk):
         multi = len(sel_data) > 1
         m = self._ctx; m.delete(0, "end")
         add = self._ctx_add
+        self._ctx_shared = any(is_shared_row(dd) for dd in sel_data)   ### NEW v0.20.3 F6 — read-only entries stay ###
+        self._ctx_ro = ctx_read_only_texts() if self._ctx_shared else ()
         ff_ok = self._ffmpeg_status[0] if self._ffmpeg_status else False
         issues = ctx_fix_issues(sel_data, SETTINGS)
 
@@ -25499,6 +26143,8 @@ class App(tk.Tk):
         if issues:
             title += T("ctx.n_issues", issues=_n(n_iss, "issue")) if not multi else T("ctx.kinds_of_issue", kinds=_n(len(issues), "kind"))
         m.add_command(label=title, state="disabled", font=("Helvetica", 9, "bold"))
+        if self._ctx_shared:                                       ### NEW v0.20.3 F6 ###
+            m.add_command(label="ⓘ  " + T("f6.ctx_note"), state="disabled")
         self._ctx_add_not_dup(m, d, sel_data)                    ### NEW v0.19.3 B64 — right below the title ###
         last = getattr(self, "_ctx_last", None)
         _rep_at = ((m.index("end") or 0) + 1) if (last and SETTINGS.get("ctx_repeat_last", True)) else None   ### MODIFIED v0.19.4 B101 — filled in at the end ###
@@ -25508,6 +26154,9 @@ class App(tk.Tk):
                 text = f"{lbl} — {_n(len(rows), 'movie', ',')}" if multi else lbl
                 fn, reason = self._ctx_fix_action(key, rows)
                 add(fx, text, fn, reason)
+            if not multi:                                        # v0.20.3 EX1: last in ⚠ Fix issues (one movie)
+                fx.add_separator()
+                self._ctx_add_accept(fx, d, sel_data)
         m.add_separator()
 
         # ── direct actions ──────────────────────────────────────────────────
@@ -25702,6 +26351,7 @@ class App(tk.Tk):
             add(up, "🔬  " + T("act.update_ff"), lambda d, s, i: self._reval_ffmpeg(i, d), accel="Ctrl+Shift+R")
         # Refresh Icons is not here any more: it redraws every row, not the selection (v0.19.4 I17; Tools keeps it)
         add(m, "✖  " + T("ctx.remove_from_list"), lambda d, s, i: self._remove_from_list(s))
+        add(m, "🗑  " + T("df1.ctx"), lambda d, s, i: self._discard_movies(s))   # v0.20.3 DF1
         if _rep_at is not None:                                      ### NEW v0.19.4 B101 — every entry is known now ###
             self._ctx_insert_repeat(m, _rep_at, last)
 
@@ -25709,7 +26359,11 @@ class App(tk.Tk):
         """(fn, reason) for one "Fix issues" entry; fn runs on just *rows*."""
         one = rows[0]
         acts = {
-            "poster":    lambda d, s, i: self._fetch_poster_folder(rows),
+            "poster":    lambda d, s, i: self._fetch_poster_folder(rows, origin=_ap.ORIGIN_POSTER_MISSING),   # v0.20.3 FP2
+            "folder_copy":  lambda d, s, i: self._copy_poster_to_folder(rows),                                # v0.20.3 FP1
+            "nfo_multi":    lambda d, s, i: self._nfo_extra_fix(rows, "multi"),                               # v0.20.3 NF1
+            "nfo_stray":    lambda d, s, i: self._nfo_extra_fix(rows, "stray"),                               # v0.20.3 NF1
+            "folder_fetch": lambda d, s, i: self._fetch_poster_folder(rows, origin=_ap.ORIGIN_FOLDER_MISSING),  # v0.20.3 FP1
             "fanart":    lambda d, s, i: self._fetch_fanart(rows),
             "backdrops": lambda d, s, i: self._fetch_backdrops(rows),
             "copy":      lambda d, s, i: self._copy_poster_to_folder(rows),
@@ -25849,6 +26503,11 @@ class App(tk.Tk):
                         seen.add(key)
                         out.append((a, b, why))
         return out
+
+    def _ctx_add_accept(self, m, d, sel_data):                   ### NEW v0.20.3 EX1 ###
+        """Right-click → "Accept Issues for This Movie…" (one movie with an issue or an accepted one)."""
+        if len(sel_data) == 1 and (d.get("health_reasons") or d.get("health_accepted")):
+            self._ctx_add(m, "✓  " + _i18n.t("ex1.ctx"), lambda dd, s, i: AcceptExceptionDialog(self, dd))
 
     def _ctx_add_not_dup(self, m, d, sel_data):                  ### NEW v0.19.3 B64 ###
         if len(sel_data) > 1:
@@ -26137,8 +26796,12 @@ class App(tk.Tk):
         if self._busy(title):
             return None
         rows = [r for r in rows if r and r.get("subfolder_path")]
+        _sh6 = [r for r in rows if is_shared_row(r)]              ### NEW v0.20.3 F6 — never offered (the user, RN) ###
+        rows = [r for r in rows if not is_shared_row(r)]
+        if _sh6:
+            logger.info(f"{RN_ACTION}: {len(_sh6)} movie(s) in a folder of several movies skipped")
         if not rows:
-            messagebox.showinfo(title, _i18n.t("rn.none"), parent=self)
+            messagebox.showinfo(title, _i18n.t("f6.ctx_note") if _sh6 else _i18n.t("rn.none"), parent=self)
             return None
         dlg = _RenamerDialog(self, rows, all_movies=all_movies)
         self._rn_dialog = dlg
@@ -26624,11 +27287,11 @@ class App(tk.Tk):
     def _remove_rows(self, rows, why="no longer exists"):
         """Drop *rows* from the results, the table and the cache; recompute the
         duplicate groups so their twins lose the duplicate warning."""
-        keys = {_pkey(r.get("subfolder_path") or "") for r in rows if r}
+        keys = {row_key(r) for r in rows if r}                    # v0.20.3 F6: one movie of a shared folder
         if not keys:
             return 0
         before = len(self._results)
-        self._results = [r for r in self._results if _pkey(r.get("subfolder_path") or "") not in keys]
+        self._results = [r for r in self._results if row_key(r) not in keys]
         n = before - len(self._results)
         if not n:
             return 0
@@ -26709,9 +27372,10 @@ class App(tk.Tk):
                 if st != "error":
                     self._handle_missing_folder(data, state=st)
                 return
+            _k6 = row_key(data)                                        # v0.20.3 F6: this movie, not the folder's first
             for i, o in enumerate(self._results):
-                if o["subfolder_path"] == sp: self._results[i] = r; break
-            self._row_replaced(self._iid_for_path(sp, iid), r)         ### MODIFIED v0.19.4 P1 ###
+                if row_key(o) == _k6: self._results[i] = r; break
+            self._row_replaced(self._iid_for_path(sp, iid, key=_k6), r)   ### MODIFIED v0.19.4 P1 ###
             self._regroup_if_moved(data, r)                            ### NEW v0.19.4 fix 3a ###
             self._update_stats()
             logger.info(f"Re-validated (no FFMPEG): {sn}")
@@ -26742,10 +27406,11 @@ class App(tk.Tk):
                 with _activity(UPDATE_FF_TEXT, (sp,)):           # v0.20.1 SN3
                     r = self._rescan_row(data, force_ffprobe=True)   ### MODIFIED v0.18.4 ###
                 def _apply():
+                    _k6 = row_key(data)                                  # v0.20.3 F6
                     for i, o in enumerate(self._results):
-                        if o["subfolder_path"] == sp:
+                        if row_key(o) == _k6:
                             self._results[i] = r; break
-                    self._row_replaced(self._iid_for_path(sp, iid), r)   ### MODIFIED v0.19.4 P1 ###
+                    self._row_replaced(self._iid_for_path(sp, iid, key=_k6), r)   ### MODIFIED v0.19.4 P1 ###
                     self._regroup_if_moved(data, r)
                     self._update_stats()
                     name_disp = r.get("movie_name", r.get("subfolder", "?"))
@@ -26785,10 +27450,11 @@ class App(tk.Tk):
                 try:
                     r = self._rescan_row(data, force_ffprobe=True)   ### MODIFIED v0.18.4 ###
                     def _apply(i=iid, d=r, o0=data):
+                        _k6 = row_key(o0)                                # v0.20.3 F6
                         for idx, o in enumerate(self._results):
-                            if o["subfolder_path"] == d["subfolder_path"]:
+                            if row_key(o) == _k6:
                                 self._results[idx] = d; break
-                        self._row_replaced(self._iid_for_path(d["subfolder_path"], i), d)   ### MODIFIED v0.19.4 P1 ###
+                        self._row_replaced(self._iid_for_path(d["subfolder_path"], i, key=_k6), d)   ### MODIFIED v0.19.4 P1 ###
                         self._regroup_if_moved(o0, d)
                     ui_post(_apply)
                     done += 1
@@ -26819,7 +27485,7 @@ class App(tk.Tk):
         for d in data_list:
             for g in d.get("genres", []):
                 lower = g.lower()
-                canonical = _GENRE_SYNONYMS.get(lower)
+                canonical = genre_synonym(lower)                     # v0.20.3 GN1
                 if canonical:
                     continue  # synonym — normalizable, not truly custom
                 normalized = normalize_genre(g)
@@ -27262,12 +27928,16 @@ class App(tk.Tk):
             self._rf_timer = self.after(500, self._run_refresh)
             return
         batch = dict(self._rf_pending); self._rf_pending.clear()
-        rows = {_pkey(r.get("subfolder_path", "")): r for r in self._results}
+        rows, _by_dir6 = {}, {}                                   # v0.20.3 F6: every movie of a folder
+        for r in self._results:
+            _k = _pkey(r.get("subfolder_path", ""))
+            rows.setdefault(_k, r)
+            _by_dir6.setdefault(_k, []).append(r)
         ### NEW v0.20.0 XB1 — a re-read asked only because of the health mode is dropped when a scan read the folder meanwhile
         _stale = getattr(self, "_rf_stale_keys", set())
         batch = {k: ff for k, ff in batch.items() if not (k in _stale and k in rows and not ff and not row_needs_reread(rows[k]))}
         self._rf_stale_keys = set()
-        jobs = [(rows[k], ff) for k, ff in batch.items() if k in rows]
+        jobs = [(r, ff) for k, ff in batch.items() if k in rows for r in _by_dir6[k]]
         if not jobs:
             return
         self._rf_running = True
@@ -28128,8 +28798,8 @@ class App(tk.Tk):
         self._results = loaded
         ### v0.20.0 AU21 ### the old offline marks belonged to the replaced list (checked again for the new rows); a
         # switched-off library's set-aside row that the file also holds is not kept twice
-        _lk = {_pkey(r.get("subfolder_path") or "") for r in loaded}
-        self._inactive_rows = [r for r in (self._inactive_rows or []) if _pkey(r.get("subfolder_path") or "") not in _lk]
+        _lk = {row_key(r) for r in loaded}                        # v0.20.3 F6
+        self._inactive_rows = [r for r in (self._inactive_rows or []) if row_key(r) not in _lk]
         self._offline_roots = set()
         finalize_results(self._results)                        ### NEW v0.18.4 ###
         self._clear_tree()                                     ### v0.19.4 B110h ###
@@ -29654,31 +30324,32 @@ class App(tk.Tk):
         return r
 
     def _apply_rescanned_rows(self, rows):                         ### NEW v0.19.4 P6 (E11) — one map, not one search per row ###
-        idx = {o.get("subfolder_path"): i for i, o in enumerate(self._results)}
-        iids = {rd.get("subfolder_path"): i for i, rd in self._item_map.items()}
+        idx = {row_key(o): i for i, o in enumerate(self._results)}   # v0.20.3 F6: per movie
+        iids = {row_key(rd): i for i, rd in self._item_map.items()}
         for r in rows:
             sp = r.get("subfolder_path")
-            i = idx.get(sp)
+            i = idx.get(row_key(r))
             old = self._results[i] if i is not None else None
             if i is not None:
                 self._results[i] = r
             self._regroup_if_moved(old, r)
-            if not self._row_replaced(iids.get(sp), r) and getattr(self, "_tbl_filling", False):
-                self._fill_swaps[sp] = r
+            if not self._row_replaced(iids.get(row_key(r)), r) and getattr(self, "_tbl_filling", False):
+                self._fill_swaps[row_key(r)] = r                    # v0.20.3 F6: per movie
 
     def _apply_rescanned_row(self, r):                             ### NEW v0.19.0 ###
         """UI thread: replace the row with the same folder in the results, the
         item map and the table."""
         sp = r.get("subfolder_path")
         old = None
+        _k6 = row_key(r)                                           # v0.20.3 F6
         for i, o in enumerate(self._results):
-            if o.get("subfolder_path") == sp:
+            if row_key(o) == _k6:
                 old = o
                 self._results[i] = r
                 break
         self._regroup_if_moved(old, r)                             ### NEW v0.19.4 fix 3a ###
-        if not self._row_replaced(self._iid_for_path(sp), r) and getattr(self, "_tbl_filling", False):   ### MODIFIED v0.19.4 P1 ###
-            self._fill_swaps[sp] = r                                # not inserted yet: the fill uses the new row
+        if not self._row_replaced(self._iid_for_path(sp, key=_k6), r) and getattr(self, "_tbl_filling", False):   ### MODIFIED v0.19.4 P1 ###
+            self._fill_swaps[_k6] = r                               # not inserted yet: the fill uses the new row (F6: per movie)
 
     def _regroup_if_moved(self, old, new):                         ### NEW v0.19.4 fix 3a ###
         """A row whose collection changed: the grouped table is rebuilt (one debounced refresh for a batch);
@@ -30552,7 +31223,7 @@ class App(tk.Tk):
                 ui_post(lambda m=_tmdb_error_message(ex): messagebox.showerror(_i18n.t("mc.fix_ids_101e"), m, parent=self))
         _AppJobThread(self, target=_worker, act_paths=(row.get("subfolder_path"),)).start()   # v0.20.0 AU11; v0.20.1 SN3
 
-    def _fetch_poster_folder(self, data_list):                 ### NEW v0.16.0 ###
+    def _fetch_poster_folder(self, data_list, origin="menu"):  ### NEW v0.16.0; origin v0.20.3 FP2 ###
         """Launch Fetch Poster/Folder dialog for each movie in data_list."""
         if self._artwork_busy(data_list, _i18n.t("uf.fetch_poster_folder_9cbe")):              ### NEW v0.19.3 B62 ###
             return
@@ -30566,7 +31237,7 @@ class App(tk.Tk):
                     f"{d.get('movie_name', d['subfolder'])}\n"
                     + (_i18n.t("m3.no_tmdb_images") if "poster" == "poster" else _i18n.t("m3.no_src_at_all")))
                 continue
-            dlg = _FetchImageDialog(self, d, "poster", tmdb_key, tmdb_id)
+            dlg = _FetchImageDialog(self, d, "poster", tmdb_key, tmdb_id, origin=origin)
             self.wait_window(dlg)
             if dlg.applied:
                 self._reval_by_path(d)
@@ -31913,6 +32584,10 @@ class App(tk.Tk):
             return
 
         prior_by_path = {_pkey(r["subfolder_path"]): r for r in self._results}
+        prior_dir_rows, prior_by_rk = {}, {}                      ### NEW v0.20.3 F6 — all movies of a folder; per movie ###
+        for r in self._results:
+            prior_dir_rows.setdefault(_pkey(r["subfolder_path"]), []).append(r)
+            prior_by_rk[row_key(r)] = r
         prior_ignored = {_pkey(i["path"]): i for i in (getattr(self, "_ignored_data", None) or {}).get("items", [])}   ### NEW v0.19.2 B53 ###
         prior_for_ff  = list(self._results)
         kept_rows     = self._kept_rows(prior_for_ff, online)          ### NEW v0.19.0 ###
@@ -31950,7 +32625,7 @@ class App(tk.Tk):
                 if self._cancel_scan or _l5 is None:
                     continue
                 if _c5[0] == "unreadable":                      ### NEW v0.20.2 PA1 — a folder of folders keeps its movies ###
-                    _u1 = rows_under(prior_by_path, _en.path)
+                    _u1 = rows_under(prior_by_rk, _en.path)          # v0.20.3 F6: every movie (item keys)
                     if _u1:
                         logger.warning(f"Quick Scan: {_en.path} could not be read — the {len(_u1)} movie(s) inside kept ({_c5[1]})")
                         _unread_under.extend(keep_unreadable_row(r, _c5[1]) for r in _u1)
@@ -31969,7 +32644,7 @@ class App(tk.Tk):
                 prior = prior_by_path.get(_pkey(entry.path))
                 if prior is None:
                     ig = prior_ignored.get(_pkey(entry.path))     ### NEW v0.19.2 B53 — ignored and unchanged ###
-                    if ig is not None:
+                    if ig is not None and ig.get("kind") != "loose_videos":   # v0.20.3 F6: now one row per movie
                         try:
                             _igm = ig.get("mtime")               # 0.0 = only sub-folders: a valid time
                             if _igm is not None and abs(_folder_mtime(entry.path) - float(_igm)) <= 0.5:
@@ -31981,6 +32656,9 @@ class App(tk.Tk):
                     return
                 if row_needs_reread(prior):                     ### NEW v0.20.0 XB1 — scanned in another health mode ###
                     with lock: changed.append(entry)
+                    return
+                if any(shared_row_outdated(_r) for _r in prior_dir_rows.get(_pkey(entry.path), ())):   ### NEW v0.20.3 F6 ###
+                    with lock: changed.append(entry)            # a row of several movies from an older version: once
                     return
                 if "folder_kind" not in prior and not (prior.get("nfo_exists") or prior.get("xml_exists")) \
                         and (prior.get("video_count", 0) == 0 or prior.get("video_count", 0) >= 3):
@@ -32037,16 +32715,25 @@ class App(tk.Tk):
                 _rd88 = prior_by_path.get(_pkey(entry.path))
                 if kind == "unreadable" and _rd88 is not None:   ### NEW v0.19.4 B88 — keep the previous row, flagged ###
                     logger.warning(f"Quick Scan: {entry.path} could not be read — previous row kept ({reason})")
-                    with lock:
-                        rescanned[entry.path] = keep_unreadable_row(_rd88, reason)
+                    with lock:                                  # v0.20.3 F6: every movie of the folder
+                        rescanned[entry.path] = [keep_unreadable_row(_r, reason) for _r in prior_dir_rows[_pkey(entry.path)]]
                     return
                 if kind in _fc.IGNORED_KINDS:
                     with lock:
                         ignored_new.append(ignored_item(entry.path, kind, reason, detail, _lst))
                     return
-                r  = scan_one_subfolder(entry.path, entry.name, use_ffprobe=probe, listing=_lst)   # E24
+                _rows = []
+                for r in scan_folder_rows(entry.path, entry.name, use_ffprobe=probe, listing=_lst):   # E24; v0.20.3 F6
+                    _rows.append(_quick_row(r, kind))
+                with lock:
+                    rescanned[entry.path] = _rows
+
+            def _quick_row(r, kind):                            # v0.20.3 F6: one row (of one movie)
                 r["folder_kind"] = kind
-                rd = prior_by_path.get(_pkey(entry.path))
+                rd = prior_by_rk.get(row_key(r))
+                if rd is None and r.get("item_video"):          # first scan after the update: the folder's old row
+                    rd = prior_by_path.get(_pkey(r["subfolder_path"]))
+                    rd = rd if rd is not None and not rd.get("item_video") else None
                 if rd and not probe and rd.get("ffprobe_ran") and ffprobe_reusable(rd, r):   ### MODIFIED v0.19.4 B86 — the same video only ###
                     # keep FFprobe-derived data from the prior scan; external
                     # subtitles are always re-read                ### v0.18.4 ###
@@ -32060,8 +32747,7 @@ class App(tk.Tk):
                 r["duplicate_of"] = list(rd.get("duplicate_of") or []) if rd else []
                 carry_id_check(r, rd)                                   ### NEW v0.19.4 B90 ###
                 _apply_health(r)
-                with lock:
-                    rescanned[entry.path] = r
+                return r
             label = f"Quick Scan — {n_changed} changed, {n_removed} removed" + (" (FFprobe)" if probe else "")
             self._run_phase(changed, [None] * len(changed), lambda e, _r: _rescan(e),
                             label, 0, 100, n_probe if probe else n_workers, None)
@@ -32071,9 +32757,9 @@ class App(tk.Tk):
             _ign = {_pkey(i["path"]) for i in ignored_new}      ### NEW v0.19.2 B53 — a row whose folder is now ignored goes ###
             for entry in entries:
                 if entry.path in rescanned:
-                    new_results.append(rescanned[entry.path])
+                    new_results.extend(rescanned[entry.path])           # v0.20.3 F6: one or several rows
                 elif _pkey(entry.path) in prior_by_path and _pkey(entry.path) not in _ign:
-                    new_results.append(prior_by_path[_pkey(entry.path)])
+                    new_results.extend(prior_dir_rows[_pkey(entry.path)])
             _have1 = {_pkey(r.get("subfolder_path") or "") for r in new_results}   ### NEW v0.20.2 PA1 ###
             new_results.extend(r for r in _unread_under if _pkey(r.get("subfolder_path") or "") not in _have1)
             new_results.extend(kept_rows)                       ### NEW v0.19.0 — other / offline libraries ###
@@ -32257,7 +32943,7 @@ class App(tk.Tk):
                 sp = rd.get("subfolder_path")
                 if sp and (rd.get("video_width") or rd.get("video_quality","—") != "—"
                            or rd.get("ffprobe_ran")):
-                    _prior_ffprobe[_pkey(sp)] = {
+                    _prior_ffprobe[row_key(rd)] = {                  # v0.20.3 F6: per movie (item key)
                         "video_width":   rd.get("video_width"),
                         "video_height":  rd.get("video_height"),
                         "video_quality": rd.get("video_quality", "—"),
@@ -32290,15 +32976,20 @@ class App(tk.Tk):
             nested = []                                         ### NEW v0.19.6 TR5 ###
             unread_kept = []                                    ### NEW v0.19.4 B88 ###
             _prev88 = {_pkey(r["subfolder_path"]): r for r in _prior_results_for_ffprobe if r.get("subfolder_path")}
+            _prev_rk, _prev_dir = {}, {}                        ### NEW v0.20.3 F6 — per movie; all movies of a folder ###
+            for r in _prior_results_for_ffprobe:
+                if r.get("subfolder_path"):
+                    _prev_rk[row_key(r)] = r
+                    _prev_dir.setdefault(_pkey(r["subfolder_path"]), []).append(r)
             for entry in entries:
                 lst = listings.get(entry.path) or _FolderListing(entry.path)
                 listings[entry.path] = lst
                 kind, reason, detail = classify_listing(lst)
                 if kind == "unreadable" and _pkey(entry.path) in _prev88:   ### NEW v0.19.4 B88 — keep the previous row ###
-                    unread_kept.append(keep_unreadable_row(_prev88[_pkey(entry.path)], reason))
+                    unread_kept.extend(keep_unreadable_row(r, reason) for r in _prev_dir[_pkey(entry.path)])   # F6: every movie
                     logger.warning(f"Scan: {entry.path} could not be read — previous row kept ({reason})")
-                elif kind == "unreadable" and rows_under(_prev88, entry.path):   ### NEW v0.20.2 PA1 — a folder of folders ###
-                    _u1 = rows_under(_prev88, entry.path)
+                elif kind == "unreadable" and rows_under(_prev_rk, entry.path):   ### NEW v0.20.2 PA1 — a folder of folders ###
+                    _u1 = rows_under(_prev_rk, entry.path)                # v0.20.3 F6: every movie (item keys)
                     unread_kept += [keep_unreadable_row(r, reason) for r in _u1]
                     ignored_new.append(ignored_item(entry.path, kind, reason, detail, lst))
                     logger.warning(f"Scan: {entry.path} could not be read — the {len(_u1)} movie(s) inside kept ({reason})")
@@ -32312,6 +33003,7 @@ class App(tk.Tk):
                     kinds[entry.path] = kind
                     keep.append(entry)
             entries[:] = sorted(keep + nested, key=lambda e: (e.name.lower(), e.path.lower()))   # v0.19.6 TR5
+            entries[:] = expand_shared_entries(entries, listings)   # v0.20.3 F6: one entry per movie of a shared folder
             if nested:
                 logger.info(f"Scan: {len(nested)} movie folder(s) found inside folders of folders")
             if ignored_new:
@@ -32319,8 +33011,8 @@ class App(tk.Tk):
 
             stubs = []
             for entry in entries:
-                prior = _prior_ffprobe.get(_pkey(entry.path), {})
-                lst = listings.get(entry.path) or _FolderListing(entry.path)
+                prior = _prior_ffprobe.get(entry_key(entry), {})        # v0.20.3 F6: entry_key
+                lst = getattr(entry, "view", None) or listings.get(entry.path) or _FolderListing(entry.path)
                 stubs.append({**row_defaults(),                          # v0.19.4 (B22)
                     "subfolder": entry.name, "subfolder_path": entry.path,
                     "library_root": _norm_lib(getattr(entry, "root", None) or os.path.dirname(entry.path)),   ### v0.19.0; v0.19.6 TR5: .root ###
@@ -32370,6 +33062,9 @@ class App(tk.Tk):
                     "source_tmdb_val":None,"source_tmdb_status":STATUS_MISSING,"source_tmdb_all":[],
                     "folder_kind": kinds.get(entry.path, "movie"),        ### NEW v0.19.2 B53 ###
                 })
+                if getattr(entry, "view", None) is not None:             ### NEW v0.20.3 F6 ###
+                    stubs[-1].update(shared_row_fields(entry.view, entry.full), movie_name=entry.stem)
+                    note_shared_rows(stubs[-1:])
             results_partial = list(stubs)
             disp = kept_rows + unread_kept + results_partial   ### NEW v0.19.0 — other libraries stay visible; unread_kept v0.19.4 B88 ###
             _scan_rows84[0] = disp                        ### NEW v0.19.4 B84 — for the crash path ###
@@ -32381,7 +33076,7 @@ class App(tk.Tk):
 
             # ── Phase 2: images ───────────────────────────────────────────────
             def _phase2(entry, row):
-                lst = listings[entry.path]
+                lst = getattr(entry, "view", None) or listings[entry.path]   # v0.20.3 F6
                 row.update(_artwork_row_fields(lst)["fields"])           ### MODIFIED v0.19.1 B23 — Kodi names ###
                 bc, bp, bc_avg = count_backdrops(entry.path, listing=lst)
                 row["backdrop_count"] = bc; row["backdrop_paths"] = bp
@@ -32396,7 +33091,7 @@ class App(tk.Tk):
 
             # ── Phase 3: NFO / XML ────────────────────────────────────────────
             def _phase3(entry, row):
-                lst = listings[entry.path]; sn = entry.name
+                lst = getattr(entry, "view", None) or listings[entry.path]; sn = entry.name   # v0.20.3 F6
                 nfo_path, ne, nfo_name, nfo_kodi = resolve_nfo(lst, sn)          ### MODIFIED v0.19.1 B23 ###
                 row["nfo_on_disk"] = ne                                          ### NEW v0.19.6 TR1b ###
                 ne = ne and nfo_in_use(row.get("library_root") or os.path.dirname(entry.path))   # "movie.xml only": ignored
@@ -32441,7 +33136,7 @@ class App(tk.Tk):
                 row["nfo_premiered_year"] = premiered_year(nfo_p)                  ### NEW v0.20.0 KR1.2 ###
                 row["nfo_art_links"] = nfo_online_art_kinds(nfo_p)                 ### NEW v0.20.0 RD9 ###
                 row["year_premiered_diff"] = year_premiered_diff(nfo_p)            ### NEW v0.20.0 — B126 in the Full Scan too ###
-                row["movie_name"] = get_movie_name_from_files(nfo_p, xml_p, sn)
+                row["movie_name"] = get_movie_name_from_files(nfo_p, xml_p, getattr(entry, "stem", None) or sn)   # F6
                 row["movie_year"] = get_movie_year_display(nfo_p, xml_p)
                 row["movie_title_raw"] = get_movie_titles_from_files(nfo_p, xml_p)
                 row["movie_year_raw"]  = get_movie_year_from_files(nfo_p, xml_p)
@@ -32463,10 +33158,10 @@ class App(tk.Tk):
 
             # ── Phase 4: video + ffprobe ──────────────────────────────────────
             def _phase4(entry, row):
-                lst = listings[entry.path]; sub = entry.path
+                lst = getattr(entry, "view", None) or listings[entry.path]; sub = entry.path   # v0.20.3 F6
                 vi  = scan_video_files(sub, listing=lst)
                 _probe_now = bool(use_ff and vi["video_path"] and FFPROBE_PATH)
-                if not _probe_now and not ffprobe_reusable(_prior_ffprobe.get(_pkey(sub)), vi):   ### NEW v0.19.4 B86 ###
+                if not _probe_now and not ffprobe_reusable(_prior_ffprobe.get(entry_key(entry)), vi):   ### NEW v0.19.4 B86 ###
                     # another (or no) video: the stored FFprobe data is not this video's
                     for _k, _v in (("video_width", None), ("video_height", None), ("video_quality", "—"),
                                    ("audio_tracks", []), ("subs_internal", []), ("ffprobe_ran", False), ("lang_ok", "—"),
@@ -32517,10 +33212,11 @@ class App(tk.Tk):
                 _refill_audio_row(row)                                   ### NEW v0.19.1 B16 ###
                 row["date_added"], row["date_added_src"] = date_added_for(          ### NEW v0.19.4 B90 — with the video, as Quick Scan ###
                     nfo_p, xml_p, vi["video_path"], sub)
-                carry_id_check(row, _prev88.get(_pkey(sub)))           ### NEW v0.19.4 B90 ###
+                carry_id_check(row, _prev_rk.get(entry_key(entry)))     ### NEW v0.19.4 B90; v0.20.3 F6: per movie ###
                 _apply_health(row)
-                row["scan_mtime"] = lst.newest_mtime()                   ### NEW v0.19.4 B84 — the row is complete now ###
-                row["scan_sig"] = folder_signature(entry.path, lst)      ### NEW v0.19.4 B85 ###
+                _fl = getattr(entry, "full", None) or lst                # v0.20.3 F6: time and signature per folder
+                row["scan_mtime"] = _fl.newest_mtime()                   ### NEW v0.19.4 B84 — the row is complete now ###
+                row["scan_sig"] = folder_signature(entry.path, _fl)      ### NEW v0.19.4 B85 ###
             self._run_phase(entries, results_partial, _phase4,
                             f"Phase 4/4 — Video{'+FFprobe' if use_ff else ''}", 50, 100,
                             n_probe if use_ff else n_workers, disp)
@@ -33515,12 +34211,20 @@ class App(tk.Tk):
         except tk.TclError:
             pass
 
-    def _iid_for_path(self, path, hint=None):                      ### NEW v0.19.4 P1 ###
-        """The table item of the movie folder *path* now (an item id kept across a rebuild is stale)."""
-        if hint is not None and (self._item_map.get(hint) or {}).get("subfolder_path") == path:
+    def _iid_for_path(self, path, hint=None, key=None):            ### NEW v0.19.4 P1 ###
+        """The table item of the movie folder *path* now (an item id kept across a rebuild is stale).
+        ### v0.20.3 F6 ### key: the row_key of one movie of a folder of several movies."""
+        if key is None or key == _pkey(path):
+            if hint is not None and (self._item_map.get(hint) or {}).get("subfolder_path") == path:
+                return hint
+            for i, rd in self._item_map.items():
+                if rd.get("subfolder_path") == path:
+                    return i
+            return None
+        if hint is not None and row_key(self._item_map.get(hint) or {}) == key:
             return hint
         for i, rd in self._item_map.items():
-            if rd.get("subfolder_path") == path:
+            if row_key(rd) == key:
                 return i
         return None
 
@@ -34316,6 +35020,183 @@ class App(tk.Tk):
                   name_of=lambda it: f"{it[0].get('movie_name', it[0].get('subfolder', ''))} ({it[1]})").run(_step, _finish)
         return todo
 
+    # ── v0.20.3 DF1: Move to Discard Folder… ──
+    def _discard_movies(self, data_list):                          ### NEW v0.20.3 DF1 ###
+        """Move the selected movie folders into their library's discard folder (nothing deleted). The size is measured
+        in a worker, then the confirmation lists the folders; Undo (Backup History) moves them back."""
+        title = _i18n.t("df1.title")
+        if self._busy(title):
+            return
+        rows = [d for d in data_list if d.get("subfolder_path")]
+        if not rows:
+            return
+        _shared6 = [d for d in rows if is_shared_row(d)]          ### NEW v0.20.3 F6 — the folder holds other movies ###
+        rows = [d for d in rows if not is_shared_row(d)]
+        items = [(d["subfolder_path"], _lib_root_of(d) or os.path.dirname(os.path.normpath(d["subfolder_path"]))) for d in rows]
+
+        def _same_drive(a, b):
+            return os.path.splitdrive(os.path.abspath(a))[0].lower() == os.path.splitdrive(os.path.abspath(b))[0].lower()
+
+        def _measure():                                          # worker: plan + size (a NAS can be slow)
+            moves, refused = _df.plan_moves(items, os.path.exists, _same_drive)
+            refused = list(refused) + [(os.path.join(d["subfolder_path"], d["item_video"]), "shared") for d in _shared6]   # F6
+            total = 0
+            for m in moves:
+                for dp, _dn, fn in os.walk(m["src"]):
+                    for f in fn:
+                        try:
+                            total += os.path.getsize(os.path.join(dp, f))
+                        except OSError:
+                            pass
+            ui_post(lambda: self._discard_ask(rows, moves, refused, total))
+        threading.Thread(target=_measure, name="discard-measure", daemon=True).start()
+
+    def _discard_ask(self, rows, moves, refused, total, confirm=True):   ### NEW v0.20.3 DF1 — Tk thread ###
+        T = _i18n.t
+        title = T("df1.title")
+        lines = [T("df1.ask_head", n=_n(len(moves), "movie"), size=_df.size_text(total))] if moves else [T("df1.none")]
+        lines += ["  " + os.path.basename(m["src"]) for m in moves[:15]]
+        if len(moves) > 15:
+            lines.append("  " + T("nf1.more", n=_n(len(moves) - 15, "movie")))
+        if refused:
+            lines += ["", T("df1.refused")] + ["  " + os.path.basename(os.path.normpath(s)) + " — " + T("df1.why." + w)
+                                               for s, w in refused[:10]]
+        if not moves:
+            messagebox.showinfo(title, "\n".join(lines), parent=self)
+            return
+        lines += ["", T("df1.ask_where", folder=_df.DISCARD_NAME), T("df1.ask_undo")]
+        if confirm and not messagebox.askyesno(title, "\n".join(lines), icon="warning", parent=self):
+            return
+        if self._busy(title):                                    # a scan or a job may have started meanwhile (rule 2.8)
+            return
+
+        def _work():
+            done, errors, ref = [], [], [None]
+            with _sc.backup_action("Move to Discard Folder"):
+                for root in _df.roots_used(moves):
+                    try:
+                        os.makedirs(root, exist_ok=True)
+                        for n in _df.markers_missing(os.listdir(root)):       # each program's "skip this folder" file
+                            with open(os.path.join(root, n), "w", encoding="utf-8", newline="\n") as f:
+                                f.write(_df.MARKER_FILES[n])
+                    except OSError as e:
+                        errors.append(f"{root}: {e}")
+                for m in moves:
+                    try:
+                        os.makedirs(os.path.dirname(m["dst"]), exist_ok=True)
+                        os.rename(m["src"], m["dst"])                  # same drive / share: a rename, no copy
+                        if not _sc.note_moved(_BACKUP_ROOT, os.path.basename(m["src"]), ref, m["src"], m["dst"], logger=logger):
+                            errors.append(T("df1.no_undo", name=os.path.basename(m["src"])))
+                        logger.info(f"Moved to the Discard Folder: {m['src']} → {m['dst']}")
+                        done.append(m)
+                    except OSError as e:
+                        errors.append(f"{os.path.basename(m['src'])}: {e}")
+            ui_post(lambda: self._discard_done(rows, done, errors))
+        _AppJobThread(self, target=_work).start()
+
+    def _discard_done(self, rows, done, errors):                  ### NEW v0.20.3 DF1 — Tk thread ###
+        T = _i18n.t
+        title = T("df1.title")
+        moved = {_pkey(m["src"]) for m in done}
+        self._remove_rows([r for r in rows if _pkey(r.get("subfolder_path", "")) in moved], why="was moved to the Discard Folder")
+        roots = _df.roots_used(done)
+        msg = T("df1.done", n=_n(len(done), "movie"), folder="\n".join(roots)) if done else T("df1.none_moved")
+        if errors:
+            msg += "\n\n" + T("df1.errors") + "\n" + "\n".join(errors[:8])
+        if done:
+            msg += "\n\n" + UNDO_HINT
+            if messagebox.askyesno(title, msg + "\n\n" + T("df1.open_now"), parent=self):
+                for r in roots[:3]:
+                    os_open(r)
+        else:
+            messagebox.showwarning(title, msg, parent=self)
+
+    def _open_discard_folders(self):                              ### NEW v0.20.3 DF1 ###
+        """Tools → Open Discard Folder: the discard folder of every library that has one."""
+        roots = [_df.discard_root(lib) for lib in (SETTINGS.get("library_folders") or [])
+                 if os.path.isdir(_df.discard_root(lib))]
+        if not roots:
+            messagebox.showinfo(_i18n.t("df1.title"), _i18n.t("df1.no_folder", name=_df.DISCARD_NAME), parent=self)
+            return
+        for r in roots[:5]:
+            os_open(r)
+
+    def _exceptions_changed(self, keys):                          ### NEW v0.20.3 EX1 ###
+        """Tk thread: recompute the health of the movies whose exceptions changed and show it (row, panel, stats)."""
+        keys = set(keys)
+        for r in list(self._results):
+            if rule_exception_key(r) in keys:
+                _apply_health(r)
+                self._row_replaced(self._iid_for_path(r.get("subfolder_path", "")), r)
+        self._update_stats()
+        self._incremental_save(self._results)
+
+    def _nfo_extra_fix(self, data_list, which, confirm=True):     ### NEW v0.20.3 NF1 (a tester report) ###
+        """Delete the NFOs a movie does not need: "multi" — every NFO the programs read but the one in use (movie.nfo
+        AND <video>.nfo: the second one is a trap when they differ); "stray" — the NFOs no program reads (a release
+        group's file). Shown first with the names, sizes and whether the content differs; a backup first, Undo puts
+        them back; the rows refresh."""
+        title = _i18n.t("nf1.title")
+        if self._busy(title):
+            return
+        plans = []
+        for d in data_list:
+            sp = d.get("subfolder_path", "")
+            try:
+                lst = _FolderListing(sp)
+            except OSError:
+                continue
+            readable = readable_nfos(lst, d.get("subfolder") or os.path.basename(sp))
+            readable = [(n, p) for n, p in readable]
+            strays = [(lst.files[n.lower()][0], lst.files[n.lower()][1]) for n in (d.get("nfo_stray") or [])
+                      if n.lower() in lst.files]
+            sizes = {f[1]: f[2] for f in lst.files.values()}
+            pl = _nx.plan(which, readable, strays, sizes)
+            if pl["delete"]:
+                try:
+                    keep_b = open(readable[0][1], "rb").read() if readable else b""
+                    same = {p: open(p, "rb").read() == keep_b for _n, p, _s in pl["delete"]}
+                except OSError:
+                    same = {}
+                plans.append((d, pl, same))
+        if not plans:
+            messagebox.showinfo(title, _i18n.t("nf1.nothing"), parent=self)
+            return
+        lines = []
+        for d, pl, same in plans[:20]:
+            lines.append(d.get("movie_name") or d.get("subfolder", ""))
+            if pl["keep"]:
+                lines.append("  " + _i18n.t("nf1.keep", name=pl["keep"]))
+            for n, p, s in pl["delete"]:
+                lines.append("  " + _i18n.t("nf1.delete", name=n, size=format_size(s),
+                                            same=_i18n.t("nf1.same") if same.get(p) else _i18n.t("nf1.differs")))
+        if len(plans) > 20:
+            lines.append(_i18n.t("nf1.more", n=_n(len(plans) - 20, "movie")))
+        if confirm and not messagebox.askyesno(title, "\n".join(lines) + "\n\n" + _i18n.t("nf1.ask"),
+                                               icon="warning", parent=self):
+            return
+
+        def _step(job, item):
+            d, pl, _same = item
+            paths = [p for _n, p, _s in pl["delete"]]
+            if not job.backup(d.get("movie_name", d["subfolder"]), *paths):
+                raise BackupFailed()
+            for p in paths:
+                os.remove(p)
+                logger.info(f"Deleted an extra NFO ({which}): {p}")
+            job.changed.append(d["subfolder_path"])
+            return True
+
+        def _finish(job):
+            msg = _i18n.t("nf1.done", n=_n(job.done, "movie"))
+            if job.errors:
+                msg += _i18n.t("mc.errors_83c4", join="\n".join(job.errors[:5]))
+            msg += ("\n\n" + UNDO_HINT) if job.done else ""
+            messagebox.showinfo(title, msg, parent=self)
+
+        _BatchJob(self, plans, "Delete extra NFO files", prog=None,
+                  name_of=lambda it: it[0].get("movie_name", it[0]["subfolder"])).run(_step, _finish)
+
     def _copy_poster_to_folder(self, data_list, confirm=True):   # backups labelled "Copy poster → folder" (I1)
         """Overwrite folder.jpg with poster.jpg where they differ (backup first)."""
         if self._artwork_busy(data_list, _i18n.t("uf.copy_poster_folder_85f2")):   ### NEW v0.19.3 B62 ###
@@ -34412,14 +35293,14 @@ class App(tk.Tk):
             for i in range(start, end):                          ### MODIFIED_BY_CLAUDE_v18.2 ###
                 it = items[i]
                 if it[0] == "movie":
-                    r = self._fill_swaps.get(it[1].get("subfolder_path"), it[1]) if self._fill_swaps else it[1]   # P1
+                    r = self._fill_swaps.get(row_key(it[1]), it[1]) if self._fill_swaps else it[1]   # P1; F6: item key
                     tag = r["health_status"] + ("_odd" if i % 2 else "")
                     iid = self.tree.insert("", "end", values=self._rv(r), tags=self._tags(r, tag))   # FB3
                     self._item_map[iid] = r
                     continue
                 _k, key, name, rows = it                         ### NEW v0.19.4 B110h — a collection row ###
                 if self._fill_swaps:                                 # P1
-                    rows = [self._fill_swaps.get(r.get("subfolder_path"), r) for r in rows]
+                    rows = [self._fill_swaps.get(row_key(r), r) for r in rows]   # F6: item key
                 piid = self.tree.insert("", "end", text="", open=key in self._coll_open,
                                         values=self._coll_values(name, rows, totals.get(key, len(rows))),
                                         tags=(_cr.worst_health(rows) + ("_odd" if i % 2 else ""), "coll"))
@@ -34683,6 +35564,25 @@ def _hr_multiple_nfo_files(row, rules, settings, error_reasons, warning_reasons)
             warning_reasons.append(
                 f"{len(_nfos)} NFO files: {_nfos[0]} (used), " + ", ".join(_nfos[1:])
                 + " — delete the one you do not need (Kodi, Jellyfin and Emby read movie.nfo first)")
+
+
+def _hr_stray_nfo(row, rules, settings, error_reasons, warning_reasons):   ### NEW v0.20.3 NF1 ###
+    if rules.get("stray_nfo", False):                            # off by default and in every preset (harmless files)
+        _st = row.get("nfo_stray") or []
+        if _st:
+            warning_reasons.append(f"NFO no program reads: {', '.join(_st)} — a release group's file? "
+                                   f"Delete it, or rename it if it holds this movie's data")
+
+
+def _hr_shared_folder_files(row, rules, settings, error_reasons, warning_reasons):   ### NEW v0.20.3 F6 (Q3) ###
+    """A movie in a folder of several movies: poster.jpg, movie.nfo, folder.jpg, movie.xml … there belong to no
+    movie (Kodi reads only the files named after the video in such a folder)."""
+    if rules.get("shared_folder_files", True) and row.get("item_video"):
+        _ff = row.get("shared_folder_meta") or []
+        if _ff:
+            _ex = (row.get("item_stem") or os.path.splitext(row["item_video"])[0]) + "-poster.jpg"
+            warning_reasons.append(f"Folder of several movies: {', '.join(_ff)} belong to no movie — "
+                                   f"name a file after the video, e.g. {_ex}")
 
 
 def _hr_missing_fanart(row, rules, settings, error_reasons, warning_reasons):
@@ -35109,7 +36009,7 @@ def _hr_duplicate_movie(row, rules, settings, error_reasons, warning_reasons):
             warning_reasons.append(f"Possible duplicate of: {shown}")
 
 
-HEALTH_RULES = (_hr_cert_settings, _hr_no_actor_info, _hr_id_not_kodi, _hr_xml_tags_old_readers, _hr_year_premiered, _hr_missing_video_file, _hr_corrupt_nfo, _hr_missing_nfo, _hr_corrupt_xml, _hr_missing_xml, _hr_corrupt_images, _hr_id_wrong, _hr_id_check, _hr_missing_ids, _hr_rating_conflict, _hr_votes_conflict, _hr_genre_missing, _hr_missing_movie_year, _hr_no_audio_tracks, _hr_video_quality_minimum, _hr_multiple_video_files, _hr_missing_poster, _hr_multiple_nfo_files, _hr_missing_fanart, _hr_missing_folder, _hr_nfo_online_art_links, _hr_profile_names_unread, _hr_nfo_name_not_kodi, _hr_nfo_unescaped_amp, _hr_struct_issues, _hr_poster_proportion, _hr_poster_folder_quality_minimum, _hr_fanart_quality_minimum, _hr_poster_folder_identical, _hr_insufficient_backdrops, _hr_backdrop_too_small, _hr_missing_rating, _hr_rating_warning, _hr_suspicious_rating, _hr_genre_only_in_xml, _hr_genre_only_in_nfo, _hr_genre_nfo_wrong_tags, _hr_genre_warning, _hr_missing_votes, _hr_votes_warning, _hr_lang_not_ok, _hr_nfo_xml_too_large, _hr_required_audio_language, _hr_required_subtitle_language, _hr_missing_movie_title, _hr_title_mismatch, _hr_folder_name_mismatch, _hr_duplicate_movie,
+HEALTH_RULES = (_hr_cert_settings, _hr_no_actor_info, _hr_id_not_kodi, _hr_xml_tags_old_readers, _hr_year_premiered, _hr_missing_video_file, _hr_corrupt_nfo, _hr_missing_nfo, _hr_corrupt_xml, _hr_missing_xml, _hr_corrupt_images, _hr_id_wrong, _hr_id_check, _hr_missing_ids, _hr_rating_conflict, _hr_votes_conflict, _hr_genre_missing, _hr_missing_movie_year, _hr_no_audio_tracks, _hr_video_quality_minimum, _hr_multiple_video_files, _hr_missing_poster, _hr_multiple_nfo_files, _hr_stray_nfo, _hr_shared_folder_files, _hr_missing_fanart, _hr_missing_folder, _hr_nfo_online_art_links, _hr_profile_names_unread, _hr_nfo_name_not_kodi, _hr_nfo_unescaped_amp, _hr_struct_issues, _hr_poster_proportion, _hr_poster_folder_quality_minimum, _hr_fanart_quality_minimum, _hr_poster_folder_identical, _hr_insufficient_backdrops, _hr_backdrop_too_small, _hr_missing_rating, _hr_rating_warning, _hr_suspicious_rating, _hr_genre_only_in_xml, _hr_genre_only_in_nfo, _hr_genre_nfo_wrong_tags, _hr_genre_warning, _hr_missing_votes, _hr_votes_warning, _hr_lang_not_ok, _hr_nfo_xml_too_large, _hr_required_audio_language, _hr_required_subtitle_language, _hr_missing_movie_title, _hr_title_mismatch, _hr_folder_name_mismatch, _hr_duplicate_movie,
                 _hr_collection_mismatch, _hr_collection_artwork)   # the order of the reasons (B110c / g: last)
 
 
@@ -35714,6 +36614,8 @@ _REASON_TEMPLATES = [
     ('missing_poster_folder', 'Missing poster (only folder.jpg)'),
     ('missing_poster', 'Missing poster'),
     ('multiple_nfo', '{n} NFO files: {used} (used), {others} — delete the one you do not need (Kodi, Jellyfin and Emby read movie.nfo first)'),
+    ('stray_nfo', "NFO no program reads: {names} — a release group's file? Delete it, or rename it if it holds this movie's data"),   # v0.20.3 NF1
+    ('shared_folder_files', "Folder of several movies: {names} belong to no movie — name a file after the video, e.g. {example}"),   # v0.20.3 F6
     ('missing_fanart', 'Missing fanart'),
     ('profile_names', 'Not read by {programs}: {name} (needs {want})'),   # v0.20.0 F3c
     ('missing_logo', 'Missing clear logo'),                       # v0.20.0 RD8

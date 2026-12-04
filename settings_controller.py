@@ -40,6 +40,7 @@ import stat                                                      ### NEW v0.20.0
 import mc_i18n as _i18n
 import settings_model as _sm                                      ### NEW v0.20.0 HP1d ###                                           ### NEW v0.20.0 UI1f — shown texts ###
 import subprocess
+import sys                                                        ### NEW v0.20.3 ST1 ###
 import threading                                                 ### NEW v0.19.1 I1 ###
 import time                                                      ### NEW v0.19.5 I20 ###
 import webbrowser
@@ -433,7 +434,8 @@ _MIGRATIONS = ("b35_folder_rules_off", "b55_library_filter_reset", "b110_collect
                "tr1_xml_integration_kept", "tr1b_health_mode",  # v0.19.6 TR1, TR1b
                "hp1_health_preset",                                  # v0.20.0 HP1d
                "v0201_new_rules", "v0202_new_rules",                                    # v0.20.1 (checkup)
-               "v0202_lang_rules")                                                      # v0.20.2 LW
+               "v0202_lang_rules",                                                      # v0.20.2 LW
+               "v0203_biography")                                                       # v0.20.3 GN1
 SETTINGS_MIGRATION_NOTICES = []                                  # one message box each (B35)
 SETTINGS_MIGRATION_STATUS = []                                   # one status-bar line each (B55)
 B55_STATUS = "Library filter reset to 'All libraries' — every library is shown again"
@@ -511,6 +513,13 @@ def _run_settings_migrations(merged):
         if isinstance(hr, dict) and pre in _sm.HEALTH_PRESETS:
             hr["cert_settings"] = _sm.HEALTH_PRESETS[pre]["cert_settings"]
             _log.info(f"Settings migration v0202_new_rules: the certification rule follows the {pre} preset")
+    if "v0203_biography" in todo:                                ### NEW v0.20.3 GN1 (tester PatK9) ###
+        # Biography joins the default genre list: a saved list that is the old default gets it once; a list the user
+        # changed stays exactly as it is (a list never saved already has it: the new default)
+        gl = merged.get("genre_list")
+        if _sm.genre_list_is_old_default(gl):
+            merged["genre_list"] = _sm.genre_list_with_biography(gl)
+            _log.info("Settings migration v0203_biography: Biography added to the default genre list")
     if "v0202_lang_rules" in todo:                               ### NEW v0.20.2 LW (the user's decision A, 2026-11-25) ###
         # the strict audio / subtitle rules are optional now (off in every preset): rules that equal the old Tight move
         # to the new Tight; rules a user changed by hand stay as they are (the preset shows Custom, as before)
@@ -799,6 +808,23 @@ def save_ignored(data):                                          ### NEW v0.19.2
         return True
     except Exception:
         return False
+
+
+RULE_EX_PATH = os.path.join(get_config_dir(), "rule_exceptions.json")   ### NEW v0.20.3 EX1 ###
+_RULE_EX_LOCK = threading.Lock()
+
+
+def load_rule_exceptions(logger=None):                            ### NEW v0.20.3 EX1 ###
+    """The movies the user accepted as exceptions to a health rule ([] when absent)."""
+    import rule_exceptions as _rx
+    return _load_list_file(RULE_EX_PATH, _RULE_EX_LOCK, _rx.clean, list, "rule_exceptions.json",
+                           "the accepted exceptions start empty", logger)
+
+
+def save_rule_exceptions(items):                                  ### NEW v0.20.3 EX1 ###
+    """Write the exceptions atomically under a lock (False when blocked or failed)."""
+    import rule_exceptions as _rx
+    return _save_list_file(RULE_EX_PATH, _RULE_EX_LOCK, _rx.payload(items))
 
 
 def load_not_duplicates(logger=None):                             ### NEW v0.19.3 B64; v0.20.2 PA18 ###
@@ -1858,6 +1884,19 @@ def backup_run_size_warning(run_bytes, settings):               ### NEW v0.19.4 
     return (_i18n.t("uf.this_run_backs_up_3d31", fmt_mb=_fmt_mb(run_bytes), max_mb=max_mb, backup_protect_days=BACKUP_PROTECT_DAYS))
 
 
+def rmtree_app_folder(path):                                       ### NEW v0.20.3 ST1 ###
+    """Remove one of the APP's own folders (a backup run) — read-only files too: a backup copy keeps the read-only
+    flag of the file it copied (shutil.copy2), and rmtree refused it, so such a run was never cleaned up (found by
+    ST1: the self-test's backups of its read-only test files stayed behind).  Never used on the user's files."""
+    def _force(func, p, _exc):
+        os.chmod(p, stat.S_IWRITE)
+        func(p)
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=_force)
+    else:
+        shutil.rmtree(path, onerror=_force)
+
+
 _CLEAN_LOCK = threading.Lock()                                   # v0.20.2 PB13
 
 
@@ -1931,7 +1970,7 @@ def _clean_backup_folder_once(backup_root, settings, active_folder=None,
             if backup_run_protected(folder_path, m, now):       ### NEW v0.19.4 B75 (D2) ###
                 continue
             try:
-                shutil.rmtree(folder_path)
+                rmtree_app_folder(folder_path)                  # v0.20.3 ST1: read-only backup copies too
             except Exception as e:
                 if logger:
                     logger.error(f"Backup cleanup failed for {folder_path}: {e}")

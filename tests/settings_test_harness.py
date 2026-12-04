@@ -55,6 +55,40 @@ logger = logging.getLogger("TestHarness")
 
 os.environ["MEDIACLINIC_TEST_DEFAULTS"] = "1"     # v0.20.0 HP1d: today's rule defaults, not the Tight preset of a first start
 
+# ### NEW v0.20.3 ST1 ### every temp folder of the harness goes into ONE folder, removed at exit (read-only files too);
+# MEDIACLINIC_SELFTEST_KEEP=1 keeps it. Before, each run left an hn_sets_* folder in %TEMP%.
+import atexit as _atexit_st1, shutil as _shutil_st1, stat as _stat_st1
+_HN_TMP = tempfile.mkdtemp(prefix="mediaclinic_harness_")
+tempfile.tempdir = _HN_TMP
+
+
+def _hn_cleanup(path=_HN_TMP):
+    if os.environ.get("MEDIACLINIC_SELFTEST_KEEP") == "1":
+        print(f"ST1: temp folder kept: {path}")
+        return
+
+    def _force(func, p, _exc):
+        try:
+            os.chmod(p, _stat_st1.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+    for _i in range(5):
+        try:
+            if sys.version_info >= (3, 12):
+                _shutil_st1.rmtree(path, onexc=_force)
+            else:
+                _shutil_st1.rmtree(path, onerror=_force)
+        except OSError:
+            pass
+        if not os.path.exists(path):
+            return
+        time.sleep(0.3)
+    print(f"ST1: the harness temp folder could not be removed completely: {path}")
+
+
+_atexit_st1.register(_hn_cleanup)
+
 # ── Import subsystem ──────────────────────────────────────────────────────────
 from settings_model import (
     DEFAULT_SETTINGS, DEFAULT_TAG_PAIRS, WORLD_LANGUAGES,
@@ -373,7 +407,9 @@ def run_all():
                   "id_not_kodi", "xml_tags_old_readers",                              # v0.20.0 KR1.1 / KR1.4
                   "nfo_online_art_links", "no_actor_info",                            # v0.20.0 RD9; v0.20.1 AC2 (RD8 removed, EA6)
                   "profile_names_unread",                                             # v0.20.0 F3c
-                  "cert_settings")                                                    # v0.20.2 CR
+                  "cert_settings",                                                    # v0.20.2 CR
+                  "stray_nfo",                                                        # v0.20.3 NF1
+                  "shared_folder_files")                                              # v0.20.3 F6
     try:
         dlg14 = _in_loop(lambda: SettingsDialog(root, tab=10, ctx=ctx))
         missing = [k for k in _NEW_RULES if k not in dlg14._hr_vars]

@@ -2,6 +2,14 @@
 
 # Getting Started
 
+## New in v0.20.3
+- **Fetch Poster/Folder…**: click an image to select it, then **Save** (a double-click saves at once). **Save as** chooses folder.jpg only, the poster only, or both; opened from "folder.jpg missing" it starts on folder.jpg only, so your poster stays as it is (Images tab).
+- **Accept Issues for This Movie…** (right-click): one movie as an exception to a rule, for example "below 720p: no better copy exists"; the rule stays on for the others. Tools → **Accepted Exceptions…** lists them.
+- **Move to Discard Folder…** (right-click): the movies you want to delete are moved into "_Discard (MediaClinic)" inside their library, never deleted; you check that folder and delete it in Explorer. Kodi, Emby, Jellyfin and Plex are told to skip it. Tools → **Open Discard Folder**.
+- Several NFO files: a Fix keeps the one in use and deletes the others (backup first). A new rule, off by default, finds NFOs no program reads.
+- **Several movies in one folder**: each movie gets its own row, read from the files named after its video (Scans & Libraries tab). In this version they are read only; the fixes come in the next version.
+- Biography is in the standard genre list; network errors say what is wrong (DNS, certificate, refused, proxy) instead of "No internet connection"; a poster that arrives late from a slow share still shows in the panel.
+
 ## New in v0.20.2
 - **Rename Folder and Files…**: movie folders named from a pattern, the files follow, Undo renames back (Ratings, Genres & IDs tab).
 - **Certifications…**: the age rating from your countries in your order, written in every rating tag your files have (Ratings, Genres & IDs tab).

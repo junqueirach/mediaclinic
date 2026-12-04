@@ -3,7 +3,7 @@
 # Images
 
 ## Poster, folder and fanart
-**Fetch Poster/Folder…** shows your image next to the TMDB (and fanart.tv) posters; **Use This** downloads the full size to the poster (and folder.jpg when the folder uses one) after a backup. **Fetch Fanart…** does the same for the fanart. **Copy poster.jpg → folder.jpg** fixes folders whose folder.jpg differs; **Tools → Artwork → Copy poster.jpg → folder.jpg…** shows a preview first.
+**Fetch Poster/Folder…** shows your image next to the TMDB (and fanart.tv) posters; click an image to select it and **Save** (a double-click saves at once): **Save as** writes folder.jpg only, the poster only, or both, after a backup; the image the same size as yours is tagged Now. **Fetch Fanart…** does the same for the fanart. **Copy poster.jpg → folder.jpg** fixes folders whose folder.jpg differs; **Tools → Artwork → Copy poster.jpg → folder.jpg…** shows a preview first.
 - A download is checked before it replaces anything: a page that is not a picture, or a picture cut off, never replaces a good file.
 - The Fetch windows close with **Done** (or `Esc`); images applied before are kept. While a download runs, Done shows "Finishing…".
 

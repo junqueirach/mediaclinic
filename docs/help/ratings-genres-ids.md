@@ -20,6 +20,7 @@ The defaults of the checkboxes: Settings → Ratings.
 - It copies the genres to the file that has none and turns <Genres>/<Genre> in an NFO into Kodi <genre> tags.
 - Movies without genres get them from TMDB (then OMDb), with a preview first.
 - Genres not in Settings → Genres are "custom": keep or delete them, or Right-click → **Add Custom Genre(s) to Settings**.
+- The standard list is TMDB's movie genres plus **Biography** (IMDb has it). "Biopic", "bio" and Biography in other languages count as Biography while it is in your list, else as History. **Reset to defaults** brings the standard list back.
 - **Tools → Ratings & Genres → Normalize Genres…** previews every change.
 **Check Genres Against TMDB…** looks up on TMDB the movies that already have genres and an ID, and lists only those whose genres differ (file → TMDB).
 - Where: Right-click → Metadata, or **Tools → Ratings & Genres → Check Genres Against TMDB…**.

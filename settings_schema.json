@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "mediaclinic-settings-v0.20.2",
+  "$id": "mediaclinic-settings-v0.20.3",
   "title": "MediaClinic Settings",
   "description": "Schema for settings.json written by mediaclinic/settings_controller.py",
   "type": "object",
@@ -311,6 +311,8 @@
         "nfo_online_art_links":            { "type": "boolean", "default": false, "description": "v0.20.0 RD9: warn when the NFO links artwork online (<thumb> / <fanart><thumb> URLs) that the folder has as a local file; off in every preset; the fix removes those links" },
         "nfo_unescaped_amp":               { "type": "boolean", "default": true, "description": "v0.19.2 B33: warn when the NFO holds a bare '&' (Kodi accepts it, Jellyfin may ignore the whole NFO); Auto Repair escapes it" },
         "multiple_nfo_files":              { "type": "boolean", "default": true, "description": "v0.19.2 F5: warn when the folder holds more than one NFO the servers read (movie.nfo is used first)" },
+        "shared_folder_files":             { "type": "boolean", "default": true, "description": "v0.20.3 F6: a movie in a folder of several movies: warn about poster.jpg / movie.nfo / folder.jpg / movie.xml there (they belong to no movie)" },
+        "stray_nfo":                       { "type": "boolean", "default": false, "description": "v0.20.3 NF1: warn when the folder holds an NFO no program reads (a release group's file); off in every preset" },
         "poster_missing_with_folder":      { "type": "boolean", "default": false, "description": "v0.19.2 F5: also warn 'Missing poster' when folder.jpg exists (Kodi, Jellyfin, Emby and Plex use it as the poster)" },
         "poster_proportion":               { "type": "boolean", "default": true },
         "fanart_proportion":               { "type": "boolean", "default": true },

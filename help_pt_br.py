@@ -8,6 +8,14 @@
 TAB_01 = """
 # Primeiros passos
 
+## Novo na v0.20.3
+- **Buscar pôster/pasta…**: clique numa imagem para selecioná-la e depois em **Salvar** (um clique duplo salva na hora). **Salvar como** escolhe só folder.jpg, só o pôster, ou os dois; aberto por "folder.jpg faltando" começa em só folder.jpg, então o seu pôster fica como está (aba Imagens).
+- **Aceitar problemas deste filme…** (clique direito): um filme como exceção a uma regra, por exemplo "abaixo de 720p: não existe cópia melhor"; a regra continua valendo para os outros. Ferramentas → **Exceções aceitas…** lista as exceções.
+- **Mover para a pasta de descarte…** (clique direito): os filmes que você quer excluir são movidos para "_Discard (MediaClinic)" dentro da biblioteca, nunca excluídos; você confere essa pasta e a exclui no Explorer. Kodi, Emby, Jellyfin e Plex são avisados para ignorá-la. Ferramentas → **Abrir a pasta de descarte**.
+- Vários arquivos NFO: uma correção mantém o que está em uso e exclui os outros (backup antes). Uma regra nova, desligada por padrão, encontra NFOs que nenhum programa lê.
+- **Vários filmes numa pasta**: cada filme ganha a sua própria linha, lida dos arquivos com o nome do seu vídeo (aba Scans e bibliotecas). Nesta versão eles são só leitura; as correções vêm na próxima versão.
+- Biography está na lista padrão de gêneros; erros de rede dizem o que está errado (DNS, certificado, recusado, proxy) em vez de "Sem conexão com a internet"; um pôster que chega tarde de um compartilhamento lento aparece no painel.
+
 ## Novo na v0.20.2
 - **Renomear pasta e arquivos…**: pastas de filmes nomeadas por um padrão, os arquivos acompanham, Desfazer renomeia de volta (aba Notas, gêneros e IDs).
 - **Classificações etárias…**: a classificação dos seus países na sua ordem, escrita em cada tag de classificação que seus arquivos têm (aba Notas, gêneros e IDs).
@@ -204,9 +212,15 @@ Você pode verificar várias pastas raiz.
 Um scan só adiciona uma linha para pastas de filme. Estas não são adicionadas:
 - Séries de TV: tvshow.nfo, pastas Season ou arquivos de episódio (S01E02, 1x02). O suporte a séries chega na v0.22.
 - Pastas de pastas 5 níveis abaixo da biblioteca: os filmes delas estariam mais fundo do que o scan procura (5 níveis). A linha diz a profundidade da pasta; adicione-a como biblioteca para incluir os filmes dela.
-- Pastas com vários vídeos separados: dê a cada filme a sua própria pasta.
 - Pastas sem vídeo, NFO ou XML, pastas do sistema ($RECYCLE.BIN, @eaDir …) e pastas que não puderam ser lidas.
 Uma pasta com metadados de filme é sempre um filme, e uma pasta com um vídeo e sem NFO também. Depois de um scan, a janela **Pastas ignoradas no último scan…** abre quando algo ficou de fora (filtrar, ordenar, clique duplo para abrir, **Exportar para TXT…**, **Copiar tudo**); desligue isso com "Mostrar esta janela depois de um scan". **Ferramentas → Relatórios → Pastas ignoradas no último scan…** a abre a qualquer momento.
+
+## Vários filmes numa pasta
+Uma pasta com dois ou mais filmes (não as partes de um filme, como cd1 / cd2, nem versões, como "Filme - 1080p") gera uma linha por filme. Cada linha lê só os arquivos com o nome do seu vídeo: <video>.nfo, <video>-poster.jpg, <video>-fanart.jpg, <video>.pt.srt. O Kodi lê esses nomes quando a opção da fonte "Os filmes estão em pastas separadas que correspondem ao título do filme" está desligada; Plex, Jellyfin, Emby e Infuse ainda não foram testados.
+- poster.jpg, folder.jpg, fanart.jpg, movie.nfo e movie.xml numa pasta assim não pertencem a nenhum filme: o aviso "Pasta de vários filmes" os lista (Configurações → Regras de saúde pode desligá-lo).
+- As regras da imagem da pasta, do movie.xml, do nome da pasta e dos backdrops ficam desligadas para esses filmes.
+- Só leitura nesta versão: as correções do clique direito, o Reparo automático, Renomear pasta e arquivos e Mover para a pasta de descarte pulam esses filmes; Atualizar, Abrir pasta e os relatórios funcionam. As correções vêm na próxima versão.
+- O painel do filme diz qual vídeo é a linha.
 
 ## Atualizar filmes individuais
 Clique direito → **Atualizar (sem FFprobe)** ([[Ctrl+R]]) lê de novo o filme ou a seleção; **Atualizar (com FFprobe)** ([[Ctrl+Shift+R]]) também analisa o vídeo (um filme: uma linha de status; vários: uma janela de progresso com Cancelar). Depois de cada reparo, sincronização, busca ou exclusão, as linhas afetadas se atualizam sozinhas.
@@ -248,6 +262,9 @@ Com vários filmes selecionados, cada linha diz quantos filmes têm o problema, 
 | Poucas imagens de fundo / pequenas | Buscar imagens de fundo…
 | Proporções / tamanho da imagem | Corrigir proporções / tamanho da imagem…
 | folder.jpg diferente do pôster | Copiar pôster → folder.jpg
+| folder.jpg faltando (há um pôster) | Copiar o pôster para folder.jpg, ou Buscar outra imagem para folder.jpg…
+| Vários arquivos NFO | Manter o que está em uso, excluir os outros…
+| NFO que nenhum programa lê (regra desligada por padrão) | Excluir…
 | Erros no NFO, Erros no XML | mostrar os erros (cada erro com a sua linha)
 | Título local diferente (NFO ↔ XML) | Igualar os títulos…
 | Coleção faltando / diferente | Corrigir coleção… (aba Coleções)
@@ -299,7 +316,7 @@ Clique com o botão direito numa linha, ou aperte [[Shift+F10]] ou a tecla Menu 
 - **Abrir online**: **Abrir no IMDb**, **Abrir no TMDB**, **Abrir no Fanart.tv**, **Abrir no OpenSubtitles.org**, **Abrir no scraper**.
 - **Verificar e reparar**: **Relatório de saúde**, **Verificar melhorias**, **Reparo automático**.
 - **Atualizar**: **Atualizar (sem FFprobe)** ([[Ctrl+R]]), **Atualizar (com FFprobe)** ([[Ctrl+Shift+R]]).
-- **Remover da lista**.
+- **Remover da lista**; **Mover para a pasta de descarte…** (movido para "_Discard (MediaClinic)" na biblioteca, nunca excluído; Desfazer traz de volta).
 Vários filmes: selecione com Ctrl+clique, Shift+clique, Shift+setas ou Shift+PageUp / PageDown / Home / End. O mesmo menu executa as versões em lote; execuções mais longas mostram uma janela de progresso com Cancelar.
 
 ## Clique duplo
@@ -364,7 +381,7 @@ TAB_05 = """
 # Imagens
 
 ## Pôster, pasta e fanart
-**Buscar pôster/pasta…** mostra a sua imagem ao lado dos pôsteres do TMDB (e do fanart.tv); **Usar esta** baixa o tamanho completo para o pôster (e para o folder.jpg quando a pasta usa um) depois de um backup. **Buscar fanart…** faz o mesmo para o fanart. **Copiar poster.jpg → folder.jpg** corrige pastas cujo folder.jpg é diferente; **Ferramentas → Imagens → Copiar poster.jpg → folder.jpg…** mostra uma prévia antes.
+**Buscar pôster/pasta…** mostra a sua imagem ao lado dos pôsteres do TMDB (e do fanart.tv); clique numa imagem para selecioná-la e em **Salvar** (um clique duplo salva na hora): **Salvar como** grava só folder.jpg, só o pôster, ou os dois, depois de um backup; a imagem do mesmo tamanho que a sua é marcada Atual. **Buscar fanart…** faz o mesmo para o fanart. **Copiar poster.jpg → folder.jpg** corrige pastas cujo folder.jpg é diferente; **Ferramentas → Imagens → Copiar poster.jpg → folder.jpg…** mostra uma prévia antes.
 - Um download é verificado antes de substituir qualquer coisa: uma página que não é uma imagem, ou uma imagem cortada, nunca substitui um arquivo bom.
 - As janelas de busca fecham com **Concluído** (ou [[Esc]]); as imagens aplicadas antes são mantidas. Enquanto um download roda, Concluído mostra "Finalizando…".
 
@@ -493,6 +510,7 @@ Os padrões das caixas de seleção: Configurações → Notas.
 - Copia os gêneros para o arquivo que não tem nenhum e transforma <Genres>/<Genre> num NFO em tags <genre> do Kodi.
 - Filmes sem gêneros os recebem do TMDB (depois do OMDb), com uma prévia antes.
 - Gêneros que não estão em Configurações → Gêneros são "personalizados": mantenha ou exclua, ou Clique direito → **Adicionar gênero(s) personalizado(s) às configurações**.
+- A lista padrão são os gêneros de filmes do TMDB mais **Biography** (o IMDb tem). "Biopic", "bio" e Biografia em outros idiomas contam como Biography enquanto ele estiver na sua lista; senão, como History. **Restaurar o padrão** traz a lista padrão de volta.
 - **Ferramentas → Notas e gêneros → Normalizar gêneros…** mostra a prévia de cada alteração.
 **Comparar gêneros com o TMDB…** procura no TMDB os filmes que já têm gêneros e um ID, e lista só aqueles cujos gêneros são diferentes (arquivo → TMDB).
 - Onde: Clique direito → Metadados, ou **Ferramentas → Notas e gêneros → Comparar gêneros com o TMDB…**.

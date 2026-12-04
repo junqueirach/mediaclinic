@@ -81,7 +81,7 @@ DEFAULT_SETTINGS = {
     "show_image_size":       False,    # show Size columns alongside Quality columns
     # Phase 2 — Genre list (one per line; stored as newline-joined string)
     "genre_list":         (
-        "Action\nAdventure\nAnimation\nComedy\nCrime\nDocumentary\nDrama\n"
+        "Action\nAdventure\nAnimation\nBiography\nComedy\nCrime\nDocumentary\nDrama\n"   # v0.20.3 GN1: + Biography
         "Family\nFantasy\nHistory\nHorror\nMusic\nMystery\nRomance\n"
         "Science Fiction\nThriller\nWar\nWestern"
     ),
@@ -188,6 +188,8 @@ DEFAULT_SETTINGS = {
         "nfo_online_art_links":            False,     ### NEW v0.20.0 RD9 — online artwork links for local artwork (Off in every preset) ###
         "nfo_unescaped_amp":               True,      ### NEW v0.19.2 B33 — a bare '&' in the NFO (Jellyfin may ignore the NFO) ###
         "multiple_nfo_files":              True,      ### NEW v0.19.2 F5 — movie.nfo and another readable NFO in one folder ###
+        "stray_nfo":                       False,     ### NEW v0.20.3 NF1 — an NFO no program reads (off in every preset) ###
+        "shared_folder_files":             True,      ### NEW v0.20.3 F6 — poster.jpg / movie.nfo … in a folder of several movies ###
         "poster_missing_with_folder":      False,     ### NEW v0.19.2 F5 — only folder.jpg: the servers use it as the poster ###
         "poster_proportion":               True,
         "fanart_proportion":               True,
@@ -333,18 +335,72 @@ _API_FAILURE_TEXT = {
 API_PAUSE_SECONDS = {"rate_limited": 60, "daily_limit": 2 * 3600, "server_error": 300, "timeout": 300}
 
 
-def api_failure_text(service_label, kind, other_note=""):
+def api_failure_text(service_label, kind, other_note="", cause=None):
     """(message, advice) for a failure kind; other_note is appended to the
-    daily-limit advice (e.g. " TMDb ratings still work.")."""
+    daily-limit advice (e.g. " TMDb ratings still work.").
+    ### v0.20.3 NE1 ### cause (network_cause) gives the real reason of an "offline" failure."""
     msg, adv = _API_FAILURE_TEXT.get(kind, ("{s} could not be reached.", "Try again later."))
+    if kind == "offline" and cause in _CAUSE_TEXT_EN:
+        msg, adv = _CAUSE_TEXT_EN[cause]
     try:                                                         ### v0.20.0 AU23 — in the interface language ###
         import mc_i18n as _i18n
         k = f"au.fail.{kind if kind in _API_FAILURE_TEXT else 'other'}"
+        if kind == "offline" and cause in _CAUSE_TEXT_EN:
+            k = f"au.fail.cause.{cause}"
         if _i18n.has(k + ".msg"):
-            return _i18n.t(k + ".msg", s=service_label), _i18n.t(k + ".adv", other=other_note)
+            return _i18n.t(k + ".msg", s=service_label), _i18n.t(k + ".adv", other=other_note, s=service_label)
     except ImportError:
         pass
-    return msg.format(s=service_label), adv.format(other=other_note)
+    return msg.format(s=service_label), adv.format(other=other_note, s=service_label)
+
+
+### NEW v0.20.3 NE1 — the real cause of a network error (tester RealTMC: "No internet connection" while OMDb worked) ###
+# The KIND stays "timeout" / "offline" (pauses, refusals and the run logic use it); the CAUSE only picks the message.
+NETWORK_CAUSES = ("dns", "certificate", "ssl", "refused", "reset", "proxy", "unreachable")
+_CAUSE_TEXT_EN = {
+    "dns":         ("{s} cannot be reached: its address could not be looked up (DNS).",
+                    "A DNS blocker (Pi-hole, AdGuard, NextDNS), a VPN or the router may block it; otherwise check the connection."),
+    "certificate": ("{s} cannot be reached: the secure connection was refused (certificate problem).",
+                    "Check the PC's date and time; antivirus web protection or a company network can also cause this."),
+    "ssl":         ("{s} cannot be reached: the secure connection (SSL) failed.",
+                    "Antivirus web protection, a proxy or a VPN may interfere; try again later."),
+    "refused":     ("{s} refused the connection.",
+                    "A firewall, VPN or proxy may block it; try again later."),
+    "reset":       ("The connection to {s} was cut off.",
+                    "A firewall, antivirus web protection or a VPN may block it; try again, and check those if it persists."),
+    "proxy":       ("{s} cannot be reached through the proxy.",
+                    "Check the proxy settings of the system."),
+    "unreachable": ("No network: {s} cannot be reached.",
+                    "Check that the computer is connected and try again."),
+}
+
+
+def network_cause(reason) -> "str | None":
+    """The cause of a network error (an exception or its text): one of NETWORK_CAUSES, or None (unknown).
+    Pure: the class name and the text only (socket / ssl are not imported here)."""
+    names = {c.__name__ for c in type(reason).__mro__} if isinstance(reason, BaseException) else set()
+    r = str(reason or "").lower()
+    if "gaierror" in names or any(x in r for x in ("getaddrinfo failed", "name or service not known",
+                                                    "nodename nor servname", "temporary failure in name resolution",
+                                                    "no address associated", "errno 11001", "errno 11004",
+                                                    "name resolution")):
+        return "dns"
+    if "SSLCertVerificationError" in names or "certificate" in r:
+        return "certificate"
+    if "proxy" in r or "tunnel connection failed" in r:
+        return "proxy"
+    if "ConnectionRefusedError" in names or "refused" in r or "10061" in r:
+        return "refused"
+    if names & {"ConnectionResetError", "ConnectionAbortedError"} or any(
+            x in r for x in ("reset by peer", "forcibly closed", "10054", "10053", "connection aborted",
+                             "eof occurred in violation", "unexpected eof")):
+        return "reset"
+    if "SSLError" in names or "ssl" in r:
+        return "ssl"
+    if any(x in r for x in ("network is unreachable", "no route to host", "host is unreachable", "10051", "10065",
+                            "10050")):
+        return "unreachable"
+    return None
 
 
 def classify_http_status(code, body_text=""):
@@ -357,6 +413,33 @@ def classify_http_status(code, body_text=""):
     if 500 <= code <= 599:
         return "server_error"
     return None
+
+
+# ### NEW v0.20.3 GN1 ### the default genre list until v0.20.2 (TMDB's movie genres without "TV Movie"): a saved list
+# equal to it (any order or case) gets Biography once (settings migration v0203_biography); a list the user changed stays
+OLD_DEFAULT_GENRES = ("Action", "Adventure", "Animation", "Comedy", "Crime", "Documentary", "Drama", "Family", "Fantasy",
+                      "History", "Horror", "Music", "Mystery", "Romance", "Science Fiction", "Thriller", "War", "Western")
+
+
+def genre_list_is_old_default(text) -> bool:
+    """True when a saved genre list is the old default (same genres; order and case do not matter)."""
+    if not isinstance(text, str):
+        return False
+    got = [g.strip().lower() for g in text.splitlines() if g.strip()]
+    return sorted(got) == sorted(g.lower() for g in OLD_DEFAULT_GENRES)
+
+
+def genre_list_with_biography(text) -> str:
+    """The list with "Biography" added after "Animation" (or at its alphabetical place), the rest unchanged."""
+    lines = [g.strip() for g in (text or "").splitlines() if g.strip()]
+    if any(g.lower() == "biography" for g in lines):
+        return "\n".join(lines)
+    low = [g.lower() for g in lines]
+    if "animation" in low:
+        i = low.index("animation") + 1
+    else:
+        i = next((k for k, g in enumerate(low) if g > "biography"), len(lines))
+    return "\n".join(lines[:i] + ["Biography"] + lines[i:])
 
 
 def classify_network_reason(reason_text):
@@ -557,7 +640,7 @@ HEALTH_PRESETS = {
         'insufficient_backdrops': False, 'lang_not_ok': False, 'missing_fanart': False, 'missing_folder': 'by_mode',
         'missing_imdb_id': True, 'missing_movie_title': True, 'missing_movie_year': True, 'missing_nfo': True,
         'missing_poster': True, 'missing_rating': False, 'missing_tmdb_id': True, 'missing_video_file': True,
-        'missing_votes': False, 'missing_xml': True, 'multiple_nfo_files': True, 'multiple_video_files': False,
+        'missing_votes': False, 'missing_xml': True, 'multiple_nfo_files': True, 'stray_nfo': False, 'shared_folder_files': True, 'multiple_video_files': False,
         'nfo_name_not_kodi': True, 'nfo_unescaped_amp': False, 'nfo_xml_too_large': False, 'no_audio_tracks': True,
         'no_source_level': 'warning', 'numeric_field_invalid': False, 'poster_folder_identical': False,
         'poster_folder_quality_minimum': False, 'poster_missing_with_folder': False, 'poster_proportion': False,
@@ -580,7 +663,7 @@ HEALTH_PRESETS = {
         'missing_folder': 'by_mode', 'missing_imdb_id': True, 'missing_movie_title': True,
         'missing_movie_year': True, 'missing_nfo': True, 'missing_poster': True, 'missing_rating': True,
         'missing_tmdb_id': True, 'missing_video_file': True, 'missing_votes': False, 'missing_xml': True,
-        'multiple_nfo_files': True, 'multiple_video_files': False, 'nfo_name_not_kodi': True,
+        'multiple_nfo_files': True, 'stray_nfo': False, 'shared_folder_files': True, 'multiple_video_files': False, 'nfo_name_not_kodi': True,
         'nfo_unescaped_amp': True, 'nfo_xml_too_large': False, 'no_audio_tracks': True, 'no_source_level': 'error',
         'numeric_field_invalid': True, 'poster_folder_identical': False, 'poster_folder_quality_level': '720p',
         'poster_folder_quality_minimum': True, 'poster_missing_with_folder': False, 'poster_proportion': True,
@@ -604,7 +687,7 @@ HEALTH_PRESETS = {
         'missing_folder': 'by_mode', 'missing_imdb_id': True, 'missing_movie_title': True,
         'missing_movie_year': True, 'missing_nfo': True, 'missing_poster': True, 'missing_rating': True,
         'missing_tmdb_id': True, 'missing_video_file': True, 'missing_votes': True, 'missing_xml': True,
-        'multiple_nfo_files': True, 'multiple_video_files': False, 'nfo_name_not_kodi': True,
+        'multiple_nfo_files': True, 'stray_nfo': False, 'shared_folder_files': True, 'multiple_video_files': False, 'nfo_name_not_kodi': True,
         'nfo_unescaped_amp': True, 'nfo_xml_too_large': True, 'no_audio_tracks': True, 'no_source_level': 'error',
         'numeric_field_invalid': True, 'poster_folder_identical': False, 'poster_folder_quality_level': '1080p',
         'poster_folder_quality_minimum': True, 'poster_missing_with_folder': True, 'poster_proportion': True,

@@ -8,6 +8,14 @@
 TAB_01 = """
 # Primeros pasos
 
+## Novedades de la v0.20.3
+- **Obtener póster/carpeta…**: haga clic en una imagen para seleccionarla y luego en **Guardar** (un doble clic guarda al instante). **Guardar como** elige solo folder.jpg, solo el póster, o los dos; abierto desde "falta folder.jpg" empieza en solo folder.jpg, así su póster queda como está (pestaña Imágenes).
+- **Aceptar problemas de esta película…** (clic derecho): una película como excepción a una regla, por ejemplo "por debajo de 720p: no existe una copia mejor"; la regla sigue activa para las demás. Herramientas → **Excepciones aceptadas…** las lista.
+- **Mover a la carpeta de descarte…** (clic derecho): las películas que quiere eliminar se mueven a "_Discard (MediaClinic)" dentro de su biblioteca, nunca se eliminan; usted revisa esa carpeta y la elimina en el Explorador. Se indica a Kodi, Emby, Jellyfin y Plex que la omitan. Herramientas → **Abrir la carpeta de descarte**.
+- Varios archivos NFO: una corrección conserva el que está en uso y elimina los demás (copia antes). Una regla nueva, desactivada por defecto, encuentra NFO que ningún programa lee.
+- **Varias películas en una carpeta**: cada película tiene su propia fila, leída de los archivos con el nombre de su video (pestaña Scans y bibliotecas). En esta versión son solo lectura; las correcciones llegan en la próxima versión.
+- Biography está en la lista estándar de géneros; los errores de red dicen qué pasa (DNS, certificado, rechazado, proxy) en lugar de "No hay conexión a internet"; un póster que llega tarde de una carpeta de red lenta se muestra en el panel.
+
 ## Novedades de la v0.20.2
 - **Renombrar carpeta y archivos…**: carpetas de películas nombradas según un patrón, los archivos las siguen, Deshacer renombra de vuelta (pestaña Calificaciones, géneros e IDs).
 - **Clasificaciones por edad…**: la clasificación de sus países en su orden, escrita en cada etiqueta de clasificación que tienen sus archivos (pestaña Calificaciones, géneros e IDs).
@@ -204,9 +212,15 @@ Puede hacer el scan de varias carpetas raíz.
 Un scan agrega una fila solo para carpetas de películas. Estas no se agregan:
 - Series de TV: tvshow.nfo, carpetas Season o archivos de episodios (S01E02, 1x02). La compatibilidad con series llega en la v0.22.
 - Carpetas de carpetas 5 niveles por debajo de la biblioteca: sus películas estarían más adentro de lo que mira el scan (5 niveles). La fila indica qué tan profunda está la carpeta; agréguela como biblioteca para incluir sus películas.
-- Carpetas con varios videos separados: dé a cada película su propia carpeta.
 - Carpetas sin video, NFO ni XML, carpetas del sistema ($RECYCLE.BIN, @eaDir …) y carpetas que no se pudieron leer.
 Una carpeta con metadatos de película es siempre una película, y también lo es una carpeta con un video y sin NFO. Después de un scan se abre la ventana **Carpetas ignoradas en el último scan…** cuando algo quedó fuera (filtrar, ordenar, doble clic para abrir, **Exportar a TXT…**, **Copiar todo**); desactívela con "Mostrar esta ventana después de un scan". **Herramientas → Informes → Carpetas ignoradas en el último scan…** la abre en cualquier momento.
+
+## Varias películas en una carpeta
+Una carpeta con dos o más películas (no las partes de una película, como cd1 / cd2, ni versiones, como "Película - 1080p") da una fila por película. Cada fila lee solo los archivos con el nombre de su video: <video>.nfo, <video>-poster.jpg, <video>-fanart.jpg, <video>.es.srt. Kodi lee esos nombres cuando la opción de la fuente "Las películas están en carpetas separadas que coinciden con el título" está desactivada; Plex, Jellyfin, Emby e Infuse todavía no se han probado.
+- poster.jpg, folder.jpg, fanart.jpg, movie.nfo y movie.xml en una carpeta así no pertenecen a ninguna película: el aviso "Carpeta de varias películas" los lista (Configuración → Reglas de estado puede desactivarlo).
+- Las reglas de la imagen de carpeta, de movie.xml, del nombre de la carpeta y de los fondos quedan desactivadas para esas películas.
+- Solo lectura en esta versión: las correcciones del clic derecho, la Reparación automática, Renombrar carpeta y archivos y Mover a la carpeta de descarte omiten esas películas; Actualizar, Abrir carpeta y los informes funcionan. Las correcciones llegan en la próxima versión.
+- El panel de la película indica qué video es la fila.
 
 ## Actualizar películas sueltas
 Clic derecho → **Actualizar (sin FFprobe)** ([[Ctrl+R]]) vuelve a leer la película o la selección; **Actualizar (con FFprobe)** ([[Ctrl+Shift+R]]) también analiza el video (una película: una línea de estado; varias: una ventana de progreso con Cancelar). Después de cada reparación, sincronización, descarga o eliminación, las filas afectadas se actualizan solas.
@@ -248,6 +262,9 @@ Con varias películas seleccionadas, cada línea dice cuántas películas tienen
 | Pocas imágenes de fondo / pequeñas | Obtener imágenes de fondo…
 | Proporciones / tamaño de imagen | Corregir proporciones / tamaño de imagen…
 | folder.jpg difiere del póster | Copiar póster → folder.jpg
+| falta folder.jpg (hay un póster) | Copiar el póster a folder.jpg, o Buscar otra imagen para folder.jpg…
+| Varios archivos NFO | Conservar el que está en uso, eliminar los demás…
+| NFO que ningún programa lee (regla desactivada por defecto) | Eliminarlo…
 | Errores en el NFO, Errores en el XML | mostrar los errores (cada error con su línea)
 | El título local difiere (NFO ↔ XML) | Igualar los títulos…
 | Colección faltante / diferente | Corregir colección… (pestaña Colecciones)
@@ -299,7 +316,7 @@ Haga clic derecho en una fila, o pulse [[Shift+F10]] o la tecla Menú en la fila
 - **Abrir en línea**: **Abrir en IMDb**, **Abrir en TMDB**, **Abrir en Fanart.tv**, **Abrir en OpenSubtitles.org**, **Abrir en el scraper**.
 - **Revisar y reparar**: **Informe de estado**, **Revisar mejoras**, **Reparación automática**.
 - **Actualizar**: **Actualizar (sin FFprobe)** ([[Ctrl+R]]), **Actualizar (con FFprobe)** ([[Ctrl+Shift+R]]).
-- **Quitar de la lista**.
+- **Quitar de la lista**; **Mover a la carpeta de descarte…** (se mueve a "_Discard (MediaClinic)" en la biblioteca, nunca se elimina; Deshacer la devuelve).
 Varias películas: seleccione con Ctrl+clic, Shift+clic, Shift+flechas o Shift+PageUp / PageDown / Home / End. El mismo menú ejecuta las versiones por lotes; las ejecuciones largas muestran una ventana de progreso con Cancelar.
 
 ## Doble clic
@@ -364,7 +381,7 @@ TAB_05 = """
 # Imágenes
 
 ## Póster, carpeta y fanart
-**Obtener póster/carpeta…** muestra su imagen junto a los pósteres de TMDB (y fanart.tv); **Usar esta** descarga el tamaño completo al póster (y a folder.jpg cuando la carpeta usa uno) tras una copia de seguridad. **Obtener fanart…** hace lo mismo con el fanart. **Copiar poster.jpg → folder.jpg** corrige las carpetas cuyo folder.jpg difiere; **Herramientas → Imágenes → Copiar poster.jpg → folder.jpg…** muestra antes una vista previa.
+**Obtener póster/carpeta…** muestra su imagen junto a los pósteres de TMDB (y fanart.tv); haga clic en una imagen para seleccionarla y en **Guardar** (un doble clic guarda al instante): **Guardar como** escribe solo folder.jpg, solo el póster, o los dos, tras una copia de seguridad; la imagen del mismo tamaño que la suya se marca Actual. **Obtener fanart…** hace lo mismo con el fanart. **Copiar poster.jpg → folder.jpg** corrige las carpetas cuyo folder.jpg difiere; **Herramientas → Imágenes → Copiar poster.jpg → folder.jpg…** muestra antes una vista previa.
 - Una descarga se revisa antes de reemplazar algo: una página que no es una imagen, o una imagen cortada, nunca reemplaza un archivo bueno.
 - Las ventanas Obtener se cierran con **Listo** (o [[Esc]]); las imágenes aplicadas antes se conservan. Mientras corre una descarga, Listo muestra "Finalizando…".
 
@@ -493,6 +510,7 @@ Los valores por defecto de las casillas: Configuración → Calificaciones.
 - Copia los géneros al archivo que no tiene ninguno y convierte <Genres>/<Genre> de un NFO en etiquetas <genre> de Kodi.
 - Las películas sin géneros los reciben de TMDB (luego OMDb), con una vista previa antes.
 - Los géneros que no están en Configuración → Géneros son "personalizados": consérvelos o elimínelos, o Clic derecho → **Agregar género(s) personalizado(s) a la configuración**.
+- La lista estándar son los géneros de películas de TMDB más **Biography** (IMDb lo tiene). "Biopic", "bio" y Biografía en otros idiomas cuentan como Biography mientras esté en su lista; si no, como History. **Restablecer los predeterminados** vuelve a la lista estándar.
 - **Herramientas → Calificaciones y géneros → Normalizar géneros…** muestra una vista previa de cada cambio.
 **Comparar géneros con TMDB…** busca en TMDB las películas que ya tienen géneros y un ID, y muestra solo aquellas cuyos géneros son distintos (archivo → TMDB).
 - Dónde: Clic derecho → Metadatos, o **Herramientas → Calificaciones y géneros → Comparar géneros con TMDB…**.

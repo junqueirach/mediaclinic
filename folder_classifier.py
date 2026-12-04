@@ -33,7 +33,8 @@ VIDEO_EXTS = {'.mkv', '.mp4', '.avi', '.m4v', '.wmv', '.mov', '.flv',      # = t
 PEEK_MAX = 20
 
 SYSTEM_NAMES = {"$recycle.bin", "system volume information", "@eadir", ".@__thumb", "#recycle",
-                "#snapshot", ".appledouble", "lost+found", ".trashes"}
+                "#snapshot", ".appledouble", "lost+found", ".trashes",
+                "_discard (mediaclinic)"}                       # v0.20.3 DF1: Move to Discard Folder (discard_folder.DISCARD_NAME)
 SEASON_RE = re.compile(r"^(?:season|saison|staffel|temporada|series)[ ._-]*\d{1,3}$|^s\d{1,2}$|^specials$", re.I)
 EPISODE_RE = re.compile(r"(?:^|[^a-z0-9])s\d{1,2}[ ._-]?e\d{1,3}(?:e\d{1,3})*(?![0-9])"
                         r"|(?:^|[^0-9a-z])\d{1,2}x\d{2,3}(?![0-9])", re.I)
@@ -214,10 +215,9 @@ def classify_folder(listing, peek=None, nfo_root=None, video_exts=None):
                 f"e.g. {', '.join(names[:2])}{more} ({len(dirs)} sub-folder{'s' if len(dirs) != 1 else ''})"
     # f / g. videos
     if videos or disc:
-        g = _nc.group_videos(videos, name) if videos else {"n_main": 1}
-        if g["n_main"] >= 3:
-            mains = [v[0] for v in sorted(videos) if v[0] not in g.get("kinds", {})]
-            return "loose_videos", KIND_REASON["loose_videos"], ", ".join(mains[:3]) + (" …" if len(mains) > 3 else "")
+        ### MODIFIED v0.20.3 F6 (the user, 2026-12-01: "2 or more") — a folder of several movies is no longer
+        # ignored ("loose_videos", 3+ videos): each movie in it gets its own row (shared_folder.plan). The kind
+        # stays in KINDS for the Ignored Folders lists saved by older versions.
         return "movie", "", ""
     # h. NFO / XML without a video (not named like a movie NFO): kept as a row
     if nfos_xml:
