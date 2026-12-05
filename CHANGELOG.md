@@ -2,6 +2,58 @@
 
 All notable changes to MediaClinic. Dates are release dates. Earlier versions are kept as complete files in `archive/versions/`; their notes are in the `CHANGELOG` block at the top of `mediaclinic.py`.
 
+## v0.20.3 — 2026-12-05
+
+Windows build, Linux build and source. The reports of the v0.20.2 testers (posters, exceptions, discarding movies, several movies in one folder) and smaller fixes.
+
+### Testers' reports
+- **Fetch Poster/Folder no longer replaces your poster by surprise** (a tester on Emby / Synology): opened from
+  "folder.jpg missing" it wrote the chosen image as the poster too. Now a **Save as** choice — *folder.jpg only*,
+  *Poster only*, *Poster and folder.jpg* — starts on *folder.jpg only* in that case; the Fetch Complete message lists
+  only the files written and says which were not changed.
+- **The picker:** a click selects an image ("✓ Selected"), one **Save** button says what it will do ("Save #2 as
+  folder.jpg"), a double-click saves at once; the captions are 9–10 pt on two lines; the online image the same size as
+  your current file is tagged **Now**. Fetch Fanart works the same; Fetch Backdrops has the larger captions.
+- **The Fix lines for "folder.jpg missing"** say what they do: *Copy the poster to folder.jpg* and *Fetch a different
+  image for folder.jpg…* (it said "folder.jpg differs from the poster" for a missing file).
+- **Accept Issues for This Movie…** (right-click): one movie as an exception to a rule ("below 720p: no better copy
+  exists"); the rule stays on for every other movie; Tools → **Accepted Exceptions…** lists them, Remove undoes;
+  the panel shows them in grey.
+- **Move to Discard Folder…** (right-click): the movies you want to delete are moved — not deleted — into
+  `_Discard (MediaClinic)` inside their library (a rename on the same drive or share; no Recycle Bin needed on a NAS).
+  The folder gets `.nomedia`, `.ignore` and `.plexignore`, so Kodi, Infuse, Jellyfin, Emby and Plex skip it, and
+  MediaClinic's scans skip it too. You check it and delete it in Explorer; until then Undo moves a movie back.
+  Tools → **Open Discard Folder**.
+- **Several movies in one folder** (tester report TR6): each movie now gets its own row, read from the files named
+  after its video (`<video>.nfo`, `<video>-poster.jpg`, `<video>.en.srt` — Kodi's names when movies share a folder).
+  A stack inside such a folder (cd1 / cd2) stays one movie. `movie.nfo`, `poster.jpg`, `folder.jpg` or `movie.xml`
+  there belong to no movie: a new warning lists them (Settings → Health Rules can turn it off), and the folder image,
+  movie.xml, folder name and backdrop rules are off for these movies. **Read only in this version:** the fixes,
+  Auto Repair, Rename and Move to Discard Folder skip them (greyed with "not yet"); the next version writes. A
+  folder of 3 or more videos was ignored before, and one of 2 was one row with "Multiple video files": the next
+  Quick Scan reads such folders again.
+- **Several NFO files:** a Fix keeps the NFO in use and deletes the others after showing both (size, same or different
+  content; backup, Undo). A new rule, off by default, finds NFOs no program reads (a release group's file).
+- **Biography** is in the standard genre list (TMDB's movie genres plus Biography). "Biopic", "bio" and Biography in
+  other languages count as Biography while it is in your list, else History as before. A list you never changed gets it
+  once; a list you changed stays as it is. The Genres button reads "Reset to defaults".
+- **Network errors say the real cause:** an address that cannot be looked up (DNS: a blocker such as Pi-hole or
+  AdGuard, a VPN), a certificate problem, a refused or cut-off connection, a proxy, no network — instead of "No internet
+  connection" for every case (a tester's OMDb key check). The technical reason goes to the log.
+- **The panel's poster on a slow NAS:** after 10 s it says "slow to load (click to retry)" and still shows the poster
+  when it arrives; a JPEG is decoded at a reduced size. "(0 votes)" is no longer shown next to a rating without votes.
+- The update window's heading lost a character the font did not have (a box).
+
+### Under the hood
+- The backup size cleanup can remove a backup run that holds a read-only copy (it failed with "Access is denied" and the
+  backups grew past their limit).
+- The self-test and the settings harness remove their temporary folders (read-only files too) and old leftovers; their
+  speed checks measure the best of three runs with the garbage collector paused, against this PC's own speed.
+- New pure modules with their tests: `artwork_pick.py`, `nfo_extra.py`, `rule_exceptions.py`, `discard_folder.py`,
+  `shared_folder.py` (F6: the movies of a shared folder and the files each one owns).
+- A movie in a folder of several movies has an item key `<folder>|<video>`; a movie in its own folder keeps the
+  folder as its key, so the results cache, the accepted exceptions and the marks are unchanged.
+
 ## v0.20.2 — 2026-11-26
 
 Windows build and source. Four new tools, the reports of the v0.20.1 testers (an Emby user, a NAS that was off), the
