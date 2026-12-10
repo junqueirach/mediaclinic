@@ -1,12 +1,32 @@
 # =============================================================================
 # Metadata & MediaClinic
-# Version: 0.20.3                                              ### MODIFIED v0.20.3 ###
+# Version: 0.20.4                                              ### MODIFIED v0.20.4 ###
 # Author:  Luiz Junqueira & Claude AI
 # Contact: info@mediaclinic.dev                              ### MODIFIED v0.19.2 B49 ###
 #
 # CHANGELOG
 # ---------
-# v0.20.3 (current)                                         ### NEW v0.20.3 ###
+# v0.20.4 (current)                                         ### NEW v0.20.4 ###
+#   - Setup: copied from v0.20.3 (file names _v0_20_4). Plan: v0.20.4 progress map (scope 2026-12-08).
+#   - NC1 (tester reports 2026-12-06 / 08: OMDb and fanart.tv "certificate has expired"): every http(s) request goes
+#          through net_tls.open_url — the OS verifier (truststore, one context per thread) first, then the bundled
+#          roots (certifi + the Windows ROOT store, never the CA store that held the stale expired cross-certificate),
+#          once, on a certificate error only; a host that needed the second layer keeps it for the session; never an
+#          unverified connection. Messages say why a certificate was refused (clock, the site's certificate expired,
+#          another server answered, replaced by an antivirus / proxy certificate: net.cert.*), app.log names the host
+#          only, Diagnostic Info has a "Secure connections" block.
+#   - F6 writers, phase 1: a write into a folder of several movies passes only in a write scope for one movie
+#          (set_write_scope, per row in the worker) and only for a file that movie owns (shared_owner_item, the
+#          readers' rule); Auto Repair and Fix one issue — All Movies edit such a movie's own "<video>.nfo"
+#          (SHARED_AR_CODES); folder-level files, other movies' files and sub-folders stay refused. Phase 2:
+#          Fetch Poster / Fetch Fanart write such a movie's own "<video>-poster.jpg" / "-fanart.jpg" only
+#          (fetch_targets_for_row; no Save as, never folder.jpg). Phase 3 (Q3): the Auto Repair step
+#          "shared_names" renames the folder's poster.jpg / fanart.jpg / movie.nfo to the one movie without one
+#          (shared_renames_for; a rename recorded for Undo; never folder.jpg / movie.xml).
+#   - FJ1: "I use folder.jpg" (the rule missing_folder, relabelled): off → no folder.jpg checks, the Folder column
+#          shows —, Fetch Poster starts on and creates no folder.jpg (folder_jpg_used). WD1: network-error texts
+#          explain the error the connection returned.
+# v0.20.3                                         ### NEW v0.20.3 ###
 #   - Setup: copied from v0.20.2 (file names _v0_20_3). Plan: v0.20.3 progress map (Part 9h).
 #   - Testers' reports (2026-11-28 / 30): FP1 "folder.jpg missing" Fix lines say what they do (Copy the poster to
 #          folder.jpg / Fetch a different image for folder.jpg…); FP2 Fetch Poster/Folder "Save as" (folder.jpg only /
@@ -1210,6 +1230,7 @@ except ImportError:
 # No circular imports: none of these modules import from mediaclinic.py.
 ### MODIFIED v0.18.3 — the settings modules are now the single source of truth;
 ### the duplicate copies that lived in this file were removed.
+import net_tls as _net                                           ### NEW v0.20.4 NC1 — every http(s) request ###
 from settings_model import (
     DEFAULT_SETTINGS as _DEFAULT_SETTINGS, DEFAULT_TAG_PAIRS, WORLD_LANGUAGES,
     POSTER_QUALITY_TIERS, FANART_QUALITY_TIERS, _IMG_QUALITY_TOLERANCE,
@@ -1218,6 +1239,7 @@ from settings_model import (
     SUBTITLE_LANGUAGES,                  # v0.19.1 B15 — Hard-coded subtitles dialog
     API_PAUSE_SECONDS, api_failure_text, classify_http_status, classify_network_reason,   # v0.19.1 B22
     network_cause,                                                    # v0.20.3 NE1
+    certificate_detail,                                               # v0.20.4 NC1
     poster_quality_sort_key              as _poster_quality_sort_key,
     fanart_quality_sort_key              as _fanart_quality_sort_key,
     poster_quality_sort_key_missing_last as _poster_quality_sort_key_missing_last,
@@ -1273,7 +1295,7 @@ import export_list as _export                                    ### NEW v0.18.3
 
 # ── App identity ──────────────────────────────────────────────────────────────
 APP_NAME    = "Metadata & MediaClinic"
-APP_VERSION = "0.20.3"                                           ### MODIFIED v0.20.3 ###
+APP_VERSION = "0.20.4"                                           ### MODIFIED v0.20.4 ###
 APP_AUTHOR  = "Luiz Junqueira & Claude AI"
 APP_EMAIL   = "info@mediaclinic.dev"                         ### MODIFIED v0.19.2 B49 — the project address ###
 APP_WEBSITE = "https://www.mediaclinic.dev"                      ### NEW v0.19.2 B49 (.dev = HTTPS only) ###
@@ -1659,7 +1681,7 @@ def _release_get(url, timeout):
     import urllib.request, urllib.error
     req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": "application/vnd.github+json"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _net.open_url(req, timeout=timeout) as r:
             return (getattr(r, "status", None) or 200), r.read()
     except urllib.error.HTTPError as e:
         return e.code, b""
@@ -1683,6 +1705,10 @@ def check_latest_release(get=None, timeout=5):                   ### NEW v0.19.2
         return dict(out, status="newer" if is_newer(tag) else "latest", version=tag.strip().lstrip("v"),
                     url=data.get("html_url") or RELEASES_URL, assets=list(data.get("assets") or []))
     except Exception as e:
+        d = certificate_detail(e)                                ### v0.20.4 NC1 — say why the certificate was refused ###
+        if d[0]:
+            m, a = api_failure_text("GitHub", "offline", cause="certificate", detail=d)
+            return dict(out, error=f"{m} {a}")
         return dict(out, error=str(e) or e.__class__.__name__)
 
 
@@ -1788,7 +1814,7 @@ def download_update(rel, base_dir, progress=None, cancel=None):  ### NEW v0.19.2
     total = int(z.get("size") or 0)
     try:
         req = urllib.request.Request(url, headers={"User-Agent": _UA})
-        with urllib.request.urlopen(req, timeout=60) as r, open(part, "wb") as f:   # 60 s without data = error
+        with _net.open_url(req, timeout=60) as r, open(part, "wb") as f:   # 60 s without data = error
             while True:
                 if cancel and cancel():
                     raise UpdateError("cancelled")
@@ -2344,8 +2370,10 @@ def diag_scrub(line):                                            ### NEW v0.20.2
     return _DIAG_LONG_RX.sub("<hidden>", s)
 
 
-def diagnostic_report(results, settings, log_text="", offline_n=0, frozen=False, lang="en", system="", python=""):
-    """Pure (no Tk, no I/O): the diagnostic text in the interface language; no folder names or paths."""
+def diagnostic_report(results, settings, log_text="", offline_n=0, frozen=False, lang="en", system="", python="",
+                      tls_lines=None):
+    """Pure (no Tk, no I/O): the diagnostic text in the interface language; no folder names or paths.
+    ### v0.20.4 NC1 ### tls_lines: net_tls.tls_status_lines() — the layers in use and each host of this session."""
     from collections import Counter
     T = _i18n.t
     s = settings or {}
@@ -2368,6 +2396,8 @@ def diagnostic_report(results, settings, log_text="", offline_n=0, frozen=False,
          T("diag.movies", n=len(results), ok=hs.get("ok", 0), w=hs.get("warning", 0), e=hs.get("error", 0)),
          "", T("diag.reasons")]
     L += [f"  {c:6d}  {k}" for k, c in rc.most_common(20)] or ["  " + T("diag.none")]
+    if tls_lines:                                                # v0.20.4 NC1
+        L += ["", T("diag.tls")] + ["  " + diag_scrub(x) for x in tls_lines]
     lines = [ln for ln in str(log_text or "").splitlines()
              if re.search(r"\s(WARNING|ERROR|CRITICAL)\s", ln[:40])]
     ### NEW v0.20.2 PA12 (audit) — a movie named before any path ("Fix image: Secret Movie (1999): …") ###
@@ -2394,7 +2424,8 @@ def show_diagnostic_info(app):                                   ### NEW v0.20.2
     import platform
     txt = diagnostic_report(getattr(app, "_results", None) or [], SETTINGS, _read_log_tail(),
                             len(getattr(app, "_offline_roots", ()) or ()), _is_frozen(), _i18n.current(),
-                            platform.platform(terse=True), platform.python_version())
+                            platform.platform(terse=True), platform.python_version(),
+                            tls_lines=_net.tls_status_lines())                       # v0.20.4 NC1
     return TextReportDialog(app, _i18n.t("diag.title"), txt, file_stem="mediaclinic_diagnostic", width=760, height=560)
 
 
@@ -3229,11 +3260,42 @@ def shared_folder_at(path):                                      ### NEW v0.20.3
     return os.path.basename(d).lower() in _SHARED_SUBDIRS and os.path.dirname(d) in _SHARED_DIRS
 
 
-def shared_write_refused(*paths):                                ### NEW v0.20.3 F6 ###
-    """Raise SharedFolderReadOnly when a write would touch a folder of several movies (Q7: this release only
-    reads them). Called by the backup step every change makes first, and by the image / NFO writers."""
+_F6_SCOPE = threading.local()                                   ### NEW v0.20.4 F6 writers ###
+
+
+def set_write_scope(row):                                        ### NEW v0.20.4 F6 writers ###
+    """The movie the current thread writes for (a row of a folder of several movies), or None to clear it. Set in
+    the worker, per row, by the actions opened for these movies (Auto Repair, Fix one issue)."""
+    if row is not None and is_shared_row(row):
+        _F6_SCOPE.folder = _pkey(row.get("subfolder_path") or "")
+        _F6_SCOPE.item = (row.get("item_video") or "").lower()
+    else:
+        _F6_SCOPE.folder = _F6_SCOPE.item = None
+
+
+def shared_owner_item(path):                                     ### NEW v0.20.4 F6 writers ###
+    """The movie (its main video, lower case) that owns the file *path* of a folder of several movies — the readers'
+    rule (shared_folder.plan / owner); None for a folder-level file, an unreadable folder or a folder of one movie."""
+    p = shared_plan(_FolderListing(os.path.dirname(path)))
+    if not p:
+        return None
+    units, name = p["units"], os.path.basename(path)
+    for u in units:
+        if any(name.lower() == v.lower() for v in u["videos"]):
+            return u["item"].lower()
+    i = _sf.owner(name, _sf._owner_prefixes(units))
+    return units[i]["item"].lower() if i is not None else None
+
+
+def shared_write_refused(*paths):                                ### NEW v0.20.3 F6; v0.20.4 by ownership ###
+    """Raise SharedFolderReadOnly when a write would touch a folder of several movies, except a file directly in
+    that folder that the movie of the current write scope owns (set_write_scope). Called by the backup step every
+    change makes first, and by the image / NFO writers."""
     for p in paths:
         if p and shared_folder_at(p):
+            sc = getattr(_F6_SCOPE, "folder", None)
+            if sc and _pkey(os.path.dirname(p)) == sc and shared_owner_item(p) == _F6_SCOPE.item:
+                continue
             logger.info(f"F6: write refused in a shared folder: {p}")
             raise SharedFolderReadOnly(p)
 
@@ -3509,12 +3571,32 @@ def artwork_targets_for_fetch(sub_path, mode):                 ### NEW v0.19.1 B
         lst = _lst
         fold = resolve_artwork(lst, "folder")
         rules = SETTINGS.get("health_rules", {}) or {}
-        if fold["exists"] or artwork_style(lst) == "plain" or not rules.get("folder_optional_with_kodi_poster", True):
+        _fj_need = folder_jpg_used(rules) or any(not _mp.READS[_p]["poster"] and _mp.READS[_p]["folder"]
+                                                 for _p in _mp.clean_programs(_progs))   # MB / MCM: folder.jpg = poster
+        if fold["exists"] or (_fj_need and (artwork_style(lst) == "plain"                       # v0.20.4 FJ1
+                                            or not rules.get("folder_optional_with_kodi_poster", True))):
             ft, frm = artwork_write_target(sub_path, "folder")
             targets.append(ft)
             if frm:
                 to_remove.append(frm)
     return targets, to_remove
+
+
+def fetch_targets_for_row(row, mode):                          ### NEW v0.20.4 F6 writers ###
+    """(targets, to_remove) for Fetch Poster ("poster") / Fetch Fanart ("fanart"). A movie in a folder of several
+    movies: only its own file — the row's "<video>-poster.jpg" / "<video>-fanart.jpg" (a .png / .tbn of its own is
+    replaced by the .jpg of the same name, the .tbn kept), never folder.jpg. Any other movie: artwork_targets_for_fetch."""
+    if not is_shared_row(row):
+        return artwork_targets_for_fetch(row.get("subfolder_path", ""), mode)
+    kind = "poster" if mode == "poster" else "fanart"
+    cur = row.get(f"{kind}_path") or os.path.join(row.get("subfolder_path", ""),
+                                                  f"{row.get('item_stem') or os.path.splitext(row['item_video'])[0]}-{kind}.jpg")
+    base, ext = os.path.splitext(cur)
+    if ext.lower() in (".jpg", ".jpeg"):
+        return [cur], []
+    tgt = os.path.join(os.path.dirname(cur), f"{row.get('item_stem') or os.path.splitext(row['item_video'])[0]}-{kind}.jpg") \
+        if ext.lower() == ".tbn" else base + ".jpg"
+    return [tgt], ([cur] if row.get(f"{kind}_exists") and ext.lower() != ".tbn" else [])
 
 
 def _poster_folder_differ(row):                                ### NEW v0.19.1 B23 ###
@@ -3725,7 +3807,7 @@ def download_upscaler(progress=None, cancel=None, info=None):    ### NEW v0.19.2
     staging = d + ".new"
     h = hashlib.sha256(); n = 0
     try:
-        with urllib.request.urlopen(urllib.request.Request(info["url"], headers={"User-Agent": _UA}),   # A11
+        with _net.open_url(urllib.request.Request(info["url"], headers={"User-Agent": _UA}),   # A11
                                     timeout=60) as r, open(tmp, "wb") as f:
             while True:
                 if cancel and cancel():
@@ -4306,6 +4388,7 @@ def apply_nfo_rename(plan, mode, movie_name, batch_ref=None, backup=True):   ###
     if dest is None:
         raise RuntimeError(f"'{mode}' is not offered for this folder")
     src = plan["src"]
+    shared_write_refused(src, dest)                             # v0.20.4 F6 (backup=False skips the backup's guard)
     if not os.path.isfile(src):
         raise RuntimeError(f"{os.path.basename(src)} not found")
     same = os.path.normcase(os.path.abspath(src)) == os.path.normcase(os.path.abspath(dest))
@@ -7985,7 +8068,7 @@ def _tmdb_fetch_json(url, timeout=15):                         ### NEW v0.17.0-b
     req = urllib.request.Request(
         url,
         headers={"User-Agent": _UA})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _net.open_url(req, timeout=timeout) as resp:
         raw = resp.read()
     # Detect gzip by magic bytes — decompress only if really gzip
     if len(raw) >= 2 and raw[0] == 0x1f and raw[1] == 0x8b:
@@ -8076,11 +8159,13 @@ def api_failure_message(service, kind):                         ### NEW v0.19.1 
     """"<message> <advice>" for a service + failure kind (never contains a key)."""
     other = (" " + _i18n.t("uf.tmdb_ratings_still_work_c20a").strip()) if service == "omdb" else ""   # v0.20.0 AU23
     m, a = api_failure_text(_SERVICE_LABEL.get(service, service), kind, other,
-                            cause=_LAST_NET_CAUSE.get(service) if kind == "offline" else None)   # v0.20.3 NE1
+                            cause=_LAST_NET_CAUSE.get(service) if kind == "offline" else None,   # v0.20.3 NE1
+                            detail=_LAST_NET_DETAIL.get(service) if kind == "offline" else None)   # v0.20.4 NC1
     return f"{m} {a}"
 
 
 _LAST_NET_CAUSE = {}                                             # v0.20.3 NE1: service → the cause of its last network error
+_LAST_NET_DETAIL = {}                                            # v0.20.4 NC1: service → (certificate detail, issuer)
 
 
 def _note_network_error(service, reason):                       ### NEW v0.20.3 NE1 ###
@@ -8088,8 +8173,10 @@ def _note_network_error(service, reason):                       ### NEW v0.20.3 
     (the message alone said "No internet connection" for a DNS blocker, a certificate problem or a VPN)."""
     cause = network_cause(reason)
     _LAST_NET_CAUSE[service] = cause
-    logger.info(f"{_SERVICE_LABEL.get(service, service)}: network error — {cause or 'cause unknown'}: "
-                f"{type(reason).__name__}: {reason}")
+    det = _LAST_NET_DETAIL[service] = certificate_detail(reason)       # v0.20.4 NC1
+    logger.info(f"{_SERVICE_LABEL.get(service, service)}: network error — {cause or 'cause unknown'}"
+                + (f" ({det[0]}{', ' + det[1] if det[1] else ''})" if det[0] else "")
+                + f": {type(reason).__name__}: {reason}")
     return cause
 
 
@@ -8509,7 +8596,7 @@ def _tmdb_download_image(url, dest_path, retries=2):           ### NEW v0.18.0 #
         try:
             req = urllib.request.Request(
                 url, headers={"User-Agent": _UA})
-            with urllib.request.urlopen(req,
+            with _net.open_url(req,
                     timeout=_CONNECT_TIMEOUT + _READ_TIMEOUT) as resp:
                 data = resp.read()
             try:                                                ### MODIFIED v0.19.4 B79 — temp file, check, replace ###
@@ -8928,7 +9015,59 @@ def shared_row_fields(view, full):                               ### NEW v0.20.3
     p = shared_plan(full) or {"units": [], "folder_meta": []}
     return {"item_video": view.item, "item_stem": view.stem,
             "shared_items": [u["item"] for u in p["units"]],
-            "shared_folder_meta": list(p["folder_meta"])}
+            "shared_folder_meta": list(p["folder_meta"]),
+            "shared_renames": shared_renames_for(view, full, p) if p["units"] else []}   # v0.20.4 F6 (Q3)
+
+
+SHARED_RENAME_SOURCES = (("poster", ("poster.jpg", "poster.png")), ("fanart", ("fanart.jpg", "fanart.png")),
+                         ("nfo", ("movie.nfo",)))                ### NEW v0.20.4 F6 (Q3) — never folder.jpg / movie.xml ###
+
+
+def _view_has_kind(view, kind):                                  ### NEW v0.20.4 F6 (Q3) ###
+    if kind == "nfo":
+        return any(f[0].lower().endswith(".nfo") for f in view.files.values())
+    return bool(resolve_artwork(view, kind)["exists"])
+
+
+def shared_renames_for(view, full, p=None):                      ### NEW v0.20.4 F6 (Q3) ###
+    """[(folder-level name, this movie's name)]: poster.jpg / fanart.jpg / movie.nfo of a folder of several movies,
+    when *view*'s movie is the ONLY movie of the folder without that kind of file and its own name is free.
+    No disk access (the listings)."""
+    p = p if p is not None else shared_plan(full)
+    if not p:
+        return []
+    views = item_listings(full, p)
+    out = []
+    for kind, names in SHARED_RENAME_SOURCES:
+        src = next((full.files[n][0] for n in names if n in full.files), None)
+        if not src:
+            continue
+        lacking = [v.item.lower() for _it, v in views if not _view_has_kind(v, kind)]
+        if lacking != [view.item.lower()]:
+            continue
+        dst = f"{view.stem}.nfo" if kind == "nfo" else f"{view.stem}-{kind}{os.path.splitext(src)[1].lower()}"
+        if dst.lower() in full.files:
+            continue
+        if kind == "nfo" and not _nfo_fits_movie(os.path.join(full.path, src), view.stem):
+            continue                                            # an NFO of another movie must not become this one's
+        out.append((src, dst))
+    return out
+
+
+def _nfo_fits_movie(path, stem):                                 ### NEW v0.20.4 F6 (Q3) ###
+    """True when the NFO's <title> is the movie's name in *stem* ("Gamma (2003)" → "Gamma") and, when both have one,
+    its <year> is the stem's year. Letters and digits only, case ignored."""
+    try:
+        nt = get_primary_titles(path, None)[0]
+        txt = _read_text(path) or ""
+    except Exception:
+        return False
+    norm = lambda s: re.sub(r"[^0-9a-z]+", "", str(s).lower())
+    m = re.search(r"\((\d{4})\)", stem)
+    if not nt or norm(nt) != norm(re.sub(r"\(\d{4}\)", "", stem)):
+        return False
+    y = re.search(r"<year>\s*(\d{4})", txt, re.I)
+    return not (m and y and y.group(1) != m.group(1))
 
 
 def _scan_one_subfolder(sub_path, sub_name, use_ffprobe=None, force_ffprobe=False, listing=None, full=None):   # listing: E24
@@ -9154,6 +9293,7 @@ def row_defaults():                                              ### NEW v0.19.4
         "genre_only_in_nfo": False, "genre_nfo_wrong_tags": False,
         # v0.20.3 F6 — a movie in a folder of several movies ("" / [] = a movie in its own folder)
         "item_video": "", "item_stem": "", "shared_items": [], "shared_folder_meta": [],
+        "shared_renames": [],                                    # v0.20.4 F6 (Q3)
     }
     # ### NEW v0.19.2 B27 ### — every other key a fresh scan row has, with the
     # "nothing found" values of the scan's stub row, so a row cached by an older
@@ -12727,6 +12867,7 @@ def _atomic_write_text(path, text, encoding="utf-8"):          ### NEW v0.19.0 #
     writer (ratings, genres, source IDs, Auto Repair).
     ### MODIFIED v0.19.2 B37 ### a file that starts with a UTF-8 BOM keeps it
     (_read_for_edit returns the text without the BOM)."""
+    shared_write_refused(path)                                  # v0.20.4 F6: the lowest NFO / movie.xml writer
     if str(path).lower().endswith(".nfo") and not nfo_in_use(library_of(os.path.dirname(str(path)))):   # v0.20.0 F3: per library
         raise RuntimeError("the NFO is not used in this health mode (movie.xml only) — not changed")   # v0.19.6 TR1b
     if os.path.basename(str(path)).lower() == "movie.xml" and not xml_in_use(library_of(os.path.dirname(str(path)))):
@@ -13586,7 +13727,7 @@ def _download_preview(entry):
     for u in entry.get("thumbs") or ():
         try:
             req = urllib.request.Request(u, headers={"User-Agent": _UA})
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            with _net.open_url(req, timeout=15) as resp:
                 return resp.read()
         except Exception:
             continue
@@ -15040,13 +15181,30 @@ _AR_LABELS = {
     "nfo_name":    "Rename the folder-named NFO so Kodi reads it (<video>.nfo; movie.nfo for discs, multi-part, versions)",   ### NEW v0.19.3 B73 ###
     "collection":  "Write the collection TMDB lists for the movie (NFO <set>; your own collections are kept)",   ### NEW v0.19.4 B110e ###
     "amp_fix":     "Escape '&' in the NFO (& → &amp;; Jellyfin ignores an NFO with a bare '&')",   ### NEW v0.19.2 B33 ###
+    "shared_names": "Give the folder's poster.jpg / fanart.jpg / movie.nfo this movie's name (the only movie of the folder without one)",   ### NEW v0.20.4 F6 (Q3) ###
 }
+
+
+SHARED_AR_CODES = ("shared_names", "amp_fix", "ids_kodi", "struct_fix", "genres")   # proven byte for byte offline
+# (v0.20.4 review: the online / chooser steps — ids_wrong, ids_resolve, ids_search, ratings, genres_tmdb, year_tmdb,
+# collection — stay closed for these movies until each has its own byte-for-byte test)   ### NEW v0.20.4 F6 — edits of the movie's own "<video>.nfo" ###
 
 
 def _auto_repair_plan(row, settings=None, rules=None):
     """Pure: the ordered list of (code, label) actions Auto Repair would run
-    for *row* under the enabled Health Rules.  Images are never planned."""
-    if is_shared_row(row):                                       # v0.20.3 F6: read only for now (Q7)
+    for *row* under the enabled Health Rules.  Images are never planned.
+    ### v0.20.4 F6 ### a movie in a folder of several movies: only the edits of its own NFO (SHARED_AR_CODES)."""
+    if is_shared_row(row):
+        plan = [(c, l) for c, l in _auto_repair_plan_all(row, settings, rules) if c in SHARED_AR_CODES]
+        _rl = rules if rules is not None else ((settings if settings is not None else SETTINGS).get("health_rules") or {})
+        if row.get("shared_renames") and _rl.get("shared_folder_files", True):   # Q3: right after amp_fix (B33: '&' first)
+            plan.insert(1 if plan and plan[0][0] == "amp_fix" else 0, ("shared_names", _AR_LABELS["shared_names"]))
+        return plan
+    return _auto_repair_plan_all(row, settings, rules)
+
+
+def _auto_repair_plan_all(row, settings=None, rules=None):
+    if is_shared_row(row) and not row.get("nfo_exists"):         # v0.20.3 F6; v0.20.4: its own NFO is edited
         return []
     s = settings if settings is not None else SETTINGS
     rules = effective_rules(row, rules if rules is not None else (s.get("health_rules") or {}), s)   # v0.19.6 TR1 (audit)
@@ -15123,7 +15281,7 @@ def _auto_repair_plan(row, settings=None, rules=None):
 
 
 ### NEW v0.20.1 BF3 / BF4 — the steps of Auto Repair as data (SR5: tables, not if-chains) ###
-AR_STEP_ORDER = ("amp_fix", "ids_wrong", "ids_resolve", "ids_search", "ids_partial", "ids_kodi", "xml_tags", "ratings", "genres",
+AR_STEP_ORDER = ("amp_fix", "shared_names", "ids_wrong", "ids_resolve", "ids_search", "ids_partial", "ids_kodi", "xml_tags", "ratings", "genres",
                  "genres_tmdb", "year_tmdb", "title_copy", "title_sync", "struct_fix", "collection", "nfo_name")
 AR_ONE_ISSUE_EXCLUDED = ("ids_resolve", "ids_search")   # they ask in the ID chooser: Normalize / Search Sources do them
 AR_NETWORK_STEPS = frozenset({"ratings", "genres_tmdb", "year_tmdb", "collection", "ids_wrong"})   # ids_wrong: TMDB when the file lacks the ID   # need TMDB / OMDb (a service run)
@@ -15879,7 +16037,7 @@ class _EnterIdDialog(_DialogBase):                              ### NEW v0.19.1 
         try:
             import urllib.request, io as _io
             req = urllib.request.Request("https://image.tmdb.org/t/p/w92" + pp, headers={"User-Agent": _UA})
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            with _net.open_url(req, timeout=8) as resp:
                 data = resp.read()
             im = _PILImage.open(_io.BytesIO(data)); im.thumbnail((92, 138))
             def _set():
@@ -16013,7 +16171,7 @@ class _IdChooserDialog(_DialogBase):                            ### NEW v0.19.0 
                 continue
             try:
                 req = urllib.request.Request(self._THUMB + pp, headers={"User-Agent": _UA})
-                with urllib.request.urlopen(req, timeout=8) as resp:
+                with _net.open_url(req, timeout=8) as resp:
                     data = resp.read()
                 import io as _io
                 im = _PILImage.open(_io.BytesIO(data)); im.thumbnail((92, 138))
@@ -16293,7 +16451,8 @@ def ctx_read_only_texts():                                       ### NEW v0.20.3
         pre("ctx.nfo_errors", n=999), pre("ctx.xml_errors", n=999), T("ctx.copy_name"),
         T("ctx.open_imdb"), T("ctx.open_tmdb"), T("ctx.open_fanarttv"), T("ctx.open_opensubs"),
         T("ctx.health_report"), T("act.update_no_ff"), T("act.update_ff"), T("ctx.remove_from_list"),
-        T("ex1.ctx")) if x)
+        T("ex1.ctx"),
+        T("ctx.auto_repair"), T("ctx.fetch_poster"), T("ctx.fetch_fanart")) if x)   # v0.20.4 F6: its own files
 
 
 def ctx_action_key(label):                                       ### NEW v0.19.4 B101 ###
@@ -16978,6 +17137,12 @@ class _BatchJob:                                                 ### NEW v0.19.3
         # progress after every item); new: Pause, Skip reasons, checkpoints
         def _step(item):                                        ### NEW v0.20.3 F6 — a movie in a shared folder: skipped ###
             _r = item.get("row", item) if isinstance(item, dict) else None
+            if is_shared_row(_r) and getattr(self, "shared_ok", False):   ### v0.20.4 F6: opened, in its write scope ###
+                set_write_scope(_r)
+                try:
+                    return step(self, item)
+                finally:
+                    set_write_scope(None)
             if is_shared_row(_r) and not getattr(self, "reads_only", False):
                 raise _bulk.Skip(_i18n.t("f6.skip"))
             return step(self, item)
@@ -20210,7 +20375,7 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
         row = self._row
         sp = row.get("subfolder_path", "")
         progs = media_programs(library_of(sp)) if sp else ()
-        self._folder_offered = not (progs and not _mp.uses("folder", progs))
+        self._folder_offered = not (progs and not _mp.uses("folder", progs)) and not is_shared_row(row)   # v0.20.4 F6
         if not self._folder_offered:
             return
         rules = SETTINGS.get("health_rules", {}) or {}
@@ -20220,8 +20385,8 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
         differs = both and not rules.get("poster_folder_identical", False) and _poster_folder_differ(row)
         pname = os.path.basename(row.get("poster_path") or "").lower()
         kodi_style = bool(pname) and not pname.startswith("poster.")
-        by_default = (bool(row.get("folder_exists")) or not kodi_style
-                      or not rules.get("folder_optional_with_kodi_poster", True))
+        by_default = (bool(row.get("folder_exists")) or (folder_jpg_used(rules)            # v0.20.4 FJ1
+                      and (not kodi_style or not rules.get("folder_optional_with_kodi_poster", True))))
         self._sa_args = (self._origin, bool(row.get("poster_exists")), bool(row.get("folder_exists")), True, differs,
                          poster_bad)                             # the worker refines the start (_refine_save_as)
         start = _ap.initial_save_as(*self._sa_args, folder_by_default=by_default)
@@ -20597,14 +20762,18 @@ class _FetchImageDialog(_FramesMixin, _DoneWhenIdle, _DialogBase):       ### REB
         self.update_idletasks()
 
         def _worker():
-            with _sc.backup_action(_label):                      ### MODIFIED v0.19.4 P3 (C17) — one labelled run ###
-                return _worker_run()
+            set_write_scope(self._row)                            # v0.20.4 F6: a shared folder's movie writes its own files
+            try:
+                with _sc.backup_action(_label):                  ### MODIFIED v0.19.4 P3 (C17) — one labelled run ###
+                    return _worker_run()
+            finally:
+                set_write_scope(None)
 
         def _worker_run():
             ### MODIFIED v0.19.4 B100 — the folder listing and the backup run here, not on the Tk thread ###
-            targets, to_remove = artwork_targets_for_fetch(sp, self._mode)   ### MODIFIED v0.19.1 B23 — Kodi naming ###
+            targets, to_remove = fetch_targets_for_row(self._row, self._mode)   ### B23 Kodi naming; v0.20.4 F6 ###
             _keep = []
-            if _choice:                                           ### NEW v0.20.3 FP2 — only what "Save as" says ###
+            if _choice and not is_shared_row(self._row):          ### NEW v0.20.3 FP2 — only what "Save as" says ###
                 _pt, _ft = _ap.split_targets(targets)
                 _fb = None
                 if not _ft:                                       # Kodi naming, folder.jpg optional: written when asked
@@ -30457,6 +30626,7 @@ class App(tk.Tk):
         "nfo_name":    lambda self, c: self._ar_nfo_name(c),
         "collection":  lambda self, c: self._ar_collection(c),
         "amp_fix":     lambda self, c: self._ar_amp_fix(c),
+        "shared_names": lambda self, c: self._ar_shared_names(c),   # v0.20.4 F6 (Q3)
     }
 
     def _ar_run_step(self, code, ctx):
@@ -30645,7 +30815,7 @@ class App(tk.Tk):
             ctx = {"d": d, "nfo": nfo, "xml": xml, "name": name, "tmdb_key": opts["tmdb_key"], "omdb_key": opts["omdb_key"],
                    "lang": opts["lang"], "rating_pref": opts["rating_pref"], "backup": _backup,
                    "state": dict(state, tmdb_data=None, verified_tmdb=None), "multi": opts["multi"], "fetch": None,
-                   "coll_renames": coll_renames}
+                   "coll_renames": coll_renames, "backup_ref": job.ref}
             try:
                 st, msg = self._ar_run_step(code, ctx)
             except Exception:
@@ -30681,6 +30851,7 @@ class App(tk.Tk):
             (messagebox.showwarning if job.errors else messagebox.showinfo)(title, msg, parent=self)
 
         job = _BatchJob(self, rows, label, progress_title=title + "…", pausable=True)
+        job.shared_ok = code in SHARED_AR_CODES                  # v0.20.4 F6: the NFO edits proven for these movies
         job.coll_notes = []
         job.after_steps = lambda j: j.coll_notes.extend(self._migrate_coll_folders(coll_renames, j.ref))   # checkup
         job.checkpoint, job.checkpoint_every = _checkpoint, 500
@@ -31036,6 +31207,34 @@ class App(tk.Tk):
         ctx["nfo"] = dest
         return "fixed", f"NFO renamed: {p['name']} → {os.path.basename(dest)}" + (f" ({p['why']})" if p.get("why") else "")
 
+    def _ar_shared_names(self, ctx):                                 ### NEW v0.20.4 F6 (Q3) ###
+        """A folder of several movies: the folder-level poster.jpg / fanart.jpg / movie.nfo get this movie's name when it
+        is the only movie there without one (checked again here). A rename (no copy), recorded for Undo; the target
+        must be this movie's own name (the write scope)."""
+        d = ctx["d"]
+        folder = d["subfolder_path"]
+        lst = _FolderListing(folder)
+        view = item_listing(lst, d.get("item_video"))
+        todo = shared_renames_for(view, lst) if view is not None else []
+        if not todo:
+            return "skipped", _i18n.t("f6.rename_none")
+        done = []
+        for src, dst in todo:
+            s, tg = os.path.join(folder, src), os.path.join(folder, dst)
+            shared_write_refused(tg)                            # this movie's own name, in its write scope
+            if os.path.exists(tg):
+                continue
+            os.rename(s, tg)
+            _cache_forget(s)
+            if not _sc.note_moved(_BACKUP_ROOT, ctx["name"], ctx.get("backup_ref") or [None], s, tg, logger=logger):
+                logger.error(f"Auto Repair: {ctx['name']}: the rename {src} → {dst} is not in Backup History")
+            done.append(f"{src} → {dst}")
+            ctx["refresh_siblings"] = True                      # their "belongs to no movie" warning changes too
+            if dst.lower().endswith(".nfo"):
+                ctx["nfo"] = tg
+        logger.info(f"Auto Repair: {ctx['name']}: renamed for this movie: " + "; ".join(done))
+        return "fixed", _i18n.t("f6.renamed", names=", ".join(done))
+
     def _ar_title_sync(self, ctx):                                  ### NEW v0.19.3 B60 ###
         nt, xt = get_primary_titles(ctx["nfo"], ctx["xml"])
         r = {"nfo_title": nt, "xml_localtitle": xt, "subfolder": ctx["d"].get("subfolder"),
@@ -31058,6 +31257,7 @@ class App(tk.Tk):
             with _sc.backup_action("Auto Repair"):                     ### NEW v0.19.1 I1 ###
                 return self._auto_repair_worker_run(data_list, opts, prog)
         finally:
+            set_write_scope(None)                                # v0.20.4 F6
             _service_run_end()
 
     def _auto_repair_worker_run(self, data_list, opts, prog=None):     ### NEW v0.19.0 ###
@@ -31084,6 +31284,7 @@ class App(tk.Tk):
                 continue
             nfo = _metadata_targets(d)[0]   # v0.20.0 F3b
             xml = _metadata_targets(d)[1]   # v0.20.0 F3b
+            set_write_scope(d)                                   # v0.20.4 F6: this movie's own files only
             backed = [False]
             def _backup(n=name, nf=nfo, xm=xml, flag=backed):
                 if not flag[0]:
@@ -31094,7 +31295,7 @@ class App(tk.Tk):
                    "omdb_key": opts.get("omdb_key", ""), "lang": opts.get("lang", "en-US"),
                    "rating_pref": opts.get("rating_pref", "votes"), "backup": _backup,
                    "state": dict(state, tmdb_data=None, verified_tmdb=None), "multi": opts.get("multi", False),
-                   "fetch": opts.get("fetch"), "coll_renames": coll_renames}
+                   "fetch": opts.get("fetch"), "coll_renames": coll_renames, "backup_ref": backup_ref}
             for code, label in plan:
                 try:
                     st, msg = self._ar_run_step(code, ctx)        ### MODIFIED v0.20.1 BF3 — one table (_AR_STEP_METHODS) ###
@@ -31124,6 +31325,10 @@ class App(tk.Tk):
                     r = self._rescan_row_no_probe(d)
                     e["failing"] = list(r.get("health_reasons") or [])
                     repaired.append(r)
+                    if ctx.get("refresh_siblings"):              # v0.20.4 F6 (Q3): the folder's other movies too
+                        for _sib in [x for x in list(self._results) if x is not d and is_shared_row(x)
+                                     and _pkey(x.get("subfolder_path") or "") == _pkey(d.get("subfolder_path") or "")]:
+                            repaired.append(self._rescan_row_no_probe(_sib))
                 except Exception as ex:
                     logger.error(f"Auto Repair rescan '{name}': {ex}")
             else:
@@ -34341,7 +34546,9 @@ class App(tk.Tk):
              if (not r["poster_exists"] and r["folder_exists"]
                  and not SETTINGS.get("health_rules", {}).get("poster_missing_with_folder", False)) else
              img_cell(r["poster_exists"], r.get("poster_status", STATUS_MISSING), r.get("poster_quality", "—"))),   # COL_POSTER
-            img_cell(r["folder_exists"], r.get("folder_status", STATUS_MISSING), r.get("folder_quality", "—")),   # COL_FOLDER
+            (img_cell(r["folder_exists"], r.get("folder_status", STATUS_MISSING), r.get("folder_quality", "—"))
+             if folder_jpg_used(SETTINGS.get("health_rules") or {}, r) else
+             ((r.get("folder_quality") or "—") if r["folder_exists"] else "—")),   # COL_FOLDER (v0.20.4 FJ1: not used → no icon)
             img_cell(r["fanart_exists"],  r.get("fanart_status",  STATUS_MISSING), r.get("fanart_quality",  "—")),  # COL_FANART
             str(backdrop_total(r)) if backdrop_total(r) > 0 else "-",                 # COL_BACKDROPS (FB1: + fanart)
             (STATUS_ERROR if r["nfo_errors"] else STATUS_OK) if r["nfo_exists"] else
@@ -35676,6 +35883,14 @@ def _hr_no_actor_info(row, rules, settings, error_reasons, warning_reasons):   #
 ### Extra art column and its tooltip replace it. Its reason templates stay, so an old cached reason is still translated.
 
 
+def folder_jpg_used(rules, row=None):                           ### NEW v0.20.4 FJ1 (Kodi forum report) ###
+    """True when folder.jpg is checked: the user uses it — the rule "Missing folder image" ("I use folder.jpg") is
+    on — or, for *row*, folder.jpg stands in for a missing poster (programs then show it as the poster)."""
+    if (rules or {}).get("missing_folder", False):
+        return True
+    return bool(row and row.get("folder_exists") and not row.get("poster_exists"))
+
+
 def _hr_missing_folder(row, rules, settings, error_reasons, warning_reasons):
     if rules.get("missing_folder", False):                         ### MODIFIED v0.19.2 B35 — default OFF ###
         if not row.get("folder_exists"):
@@ -35761,13 +35976,13 @@ def _hr_poster_proportion(row, rules, settings, error_reasons, warning_reasons):
         if row.get("fanart_exists") and _iflag("fanart", "bad_ratio"):
             warning_reasons.append("Fanart has wrong proportions")
 
-    if rules.get("folder_proportion", True):
+    if rules.get("folder_proportion", True) and folder_jpg_used(rules, row):   # v0.20.4 FJ1
         if row.get("folder_exists") and _iflag("folder", "bad_ratio"):
             warning_reasons.append("Folder image has wrong proportions")
 
     if rules.get("image_file_too_small", True):                     ### NEW v0.19.0 ###
         for _ik, _il in (("poster", "Poster"), ("folder", "Folder"), ("fanart", "Fanart")):
-            if row.get(f"{_ik}_exists") and _iflag(_ik, "too_small"):
+            if row.get(f"{_ik}_exists") and _iflag(_ik, "too_small") and (_ik != "folder" or folder_jpg_used(rules, row)):
                 _kb = (row.get(f"{_ik}_bytes") or 0) // 1024
                 _min = (settings or SETTINGS).get(f"min_{_ik}_kb", 0) if (settings or SETTINGS) else 0
                 warning_reasons.append(
@@ -35775,7 +35990,7 @@ def _hr_poster_proportion(row, rules, settings, error_reasons, warning_reasons):
 
     if rules.get("image_format_mismatch", True):                    ### NEW v0.19.0 ###
         for _ik in ("poster", "folder", "fanart"):
-            if row.get(f"{_ik}_exists") and _iflag(_ik, "mismatch"):
+            if row.get(f"{_ik}_exists") and _iflag(_ik, "mismatch") and (_ik != "folder" or folder_jpg_used(rules, row)):
                 warning_reasons.append(
                     f"{os.path.basename(row.get(f'{_ik}_path') or '') or _IMAGE_FILES[_ik]} is a "   # v0.19.1 B23 — real name
                     f"{row.get(f'{_ik}_format') or 'different'} file (extension mismatch)")
@@ -35785,7 +36000,7 @@ def _hr_poster_folder_quality_minimum(row, rules, settings, error_reasons, warni
     if rules.get("poster_folder_quality_minimum", True):
         min_pq = rules.get("poster_folder_quality_level", "1080p")
         for img_key, img_label in (("poster", "Poster"), ("folder", "Folder")):
-            if row.get(f"{img_key}_exists"):
+            if row.get(f"{img_key}_exists") and (img_key != "folder" or folder_jpg_used(rules, row)):   # v0.20.4 FJ1
                 q = row.get(f"{img_key}_quality", "—")
                 if (q not in ("—", None, "")
                         and _poster_quality_sort_key(q) > _poster_quality_sort_key(min_pq)):

@@ -1,4 +1,6 @@
 # MediaClinic runs on the Python standard library plus Tkinter.
-# Both packages below are optional; the app starts without them.
+# The packages below are optional; the app starts without them.
 pillow>=10.0      # thumbnails in the Fetch Poster / Fanart / Backdrops dialogs
 openpyxl>=3.1     # Excel (.xlsx) export
+truststore>=0.10.5  # secure connections: the system's own certificate check (0.10.5+: one context per thread)
+certifi           # secure connections: Mozilla's certificate list as the second check

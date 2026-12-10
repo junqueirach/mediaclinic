@@ -35,3 +35,6 @@ last_results.json
 dist/
 build/
 *.spec
+# v0.20.4 NC1: test-only certificates of the TLS tests (they mean nothing outside the tests)
+!tests/tls_fixtures/*.pem
+!tests/tls_fixtures/*.key

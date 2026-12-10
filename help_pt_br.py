@@ -8,13 +8,18 @@
 TAB_01 = """
 # Primeiros passos
 
+## Novo na v0.20.4
+- Conexões seguras funcionam em todo PC: um PC que guarda um certificado antigo e expirado (OMDb e fanart.tv falhavam com "problema de certificado") ou a que falta um certificado raiz agora se conecta. Quando um certificado é recusado, a mensagem diz por quê (o relógio do PC, o certificado do site, outro servidor, um certificado em que o seu PC não confia), e **Ajuda → Copiar informações de diagnóstico…** lista as conexões seguras.
+- "Eu uso folder.jpg" (Configurações → Regras de saúde): desligado, o folder.jpg não é verificado, a coluna Pasta mostra — e Buscar pôster/pasta não cria um.
+- **Vários filmes numa pasta**: o Reparo automático, Corrigir um problema, Buscar pôster e Buscar fanart agora gravam os arquivos de cada filme (<video>.nfo, <video>-poster.jpg, <video>-fanart.jpg); as outras correções continuam pulando esses filmes.
+
 ## Novo na v0.20.3
 - **Buscar pôster/pasta…**: clique numa imagem para selecioná-la e depois em **Salvar** (um clique duplo salva na hora). **Salvar como** escolhe só folder.jpg, só o pôster, ou os dois; aberto por "folder.jpg faltando" começa em só folder.jpg, então o seu pôster fica como está (aba Imagens).
 - **Aceitar problemas deste filme…** (clique direito): um filme como exceção a uma regra, por exemplo "abaixo de 720p: não existe cópia melhor"; a regra continua valendo para os outros. Ferramentas → **Exceções aceitas…** lista as exceções.
 - **Mover para a pasta de descarte…** (clique direito): os filmes que você quer excluir são movidos para "_Discard (MediaClinic)" dentro da biblioteca, nunca excluídos; você confere essa pasta e a exclui no Explorer. Kodi, Emby, Jellyfin e Plex são avisados para ignorá-la. Ferramentas → **Abrir a pasta de descarte**.
 - Vários arquivos NFO: uma correção mantém o que está em uso e exclui os outros (backup antes). Uma regra nova, desligada por padrão, encontra NFOs que nenhum programa lê.
 - **Vários filmes numa pasta**: cada filme ganha a sua própria linha, lida dos arquivos com o nome do seu vídeo (aba Scans e bibliotecas). Nesta versão eles são só leitura; as correções vêm na próxima versão.
-- Biography está na lista padrão de gêneros; erros de rede dizem o que está errado (DNS, certificado, recusado, proxy) em vez de "Sem conexão com a internet"; um pôster que chega tarde de um compartilhamento lento aparece no painel.
+- Biography está na lista padrão de gêneros; as mensagens de erro de rede explicam o erro que a conexão devolveu (DNS, certificado, recusado, proxy) e o que tentar, em vez de "Sem conexão com a internet"; um pôster que chega tarde de um compartilhamento lento aparece no painel.
 
 ## Novo na v0.20.2
 - **Renomear pasta e arquivos…**: pastas de filmes nomeadas por um padrão, os arquivos acompanham, Desfazer renomeia de volta (aba Notas, gêneros e IDs).
@@ -219,7 +224,7 @@ Uma pasta com metadados de filme é sempre um filme, e uma pasta com um vídeo e
 Uma pasta com dois ou mais filmes (não as partes de um filme, como cd1 / cd2, nem versões, como "Filme - 1080p") gera uma linha por filme. Cada linha lê só os arquivos com o nome do seu vídeo: <video>.nfo, <video>-poster.jpg, <video>-fanart.jpg, <video>.pt.srt. O Kodi lê esses nomes quando a opção da fonte "Os filmes estão em pastas separadas que correspondem ao título do filme" está desligada; Plex, Jellyfin, Emby e Infuse ainda não foram testados.
 - poster.jpg, folder.jpg, fanart.jpg, movie.nfo e movie.xml numa pasta assim não pertencem a nenhum filme: o aviso "Pasta de vários filmes" os lista (Configurações → Regras de saúde pode desligá-lo).
 - As regras da imagem da pasta, do movie.xml, do nome da pasta e dos backdrops ficam desligadas para esses filmes.
-- Só leitura nesta versão: as correções do clique direito, o Reparo automático, Renomear pasta e arquivos e Mover para a pasta de descarte pulam esses filmes; Atualizar, Abrir pasta e os relatórios funcionam. As correções vêm na próxima versão.
+- O que grava: o Reparo automático, Corrigir um problema — todos os filmes (as edições do NFO), Buscar pôster e Buscar fanart gravam só os arquivos do próprio filme (<video>.nfo, <video>-poster.jpg, <video>-fanart.jpg), nunca folder.jpg, movie.xml ou arquivos de outro filme. O passo do Reparo automático "Dar o nome deste filme ao poster.jpg / fanart.jpg / movie.nfo da pasta" renomeia um arquivo assim da pasta para o único filme da pasta que não tem um (Desfazer renomeia de volta; nunca folder.jpg nem movie.xml). As outras correções do clique direito, Renomear pasta e arquivos e Mover para a pasta de descarte continuam pulando esses filmes; Atualizar, Abrir pasta e os relatórios funcionam.
 - O painel do filme diz qual vídeo é a linha.
 
 ## Atualizar filmes individuais
@@ -371,7 +376,7 @@ O que cada programa lê (cada um foi verificado num servidor ou aparelho real):
 - Um ID ou os votos só em <IMDB_ID> / <TMDB> / <Votes> é um aviso: os programas antigos leem <IMDbId> / <TMDbId> / <VoteCount>, e o Reparo automático os adiciona.
 
 ### Outras regras
-- "Imagem da pasta faltando" fica desligada quando o modo de saúde é só NFO (todo servidor mostra o poster.jpg sem um folder.jpg); todo perfil a liga nos modos com movie.xml.
+- "Eu uso folder.jpg" (a regra da imagem da pasta faltando) fica desligada quando o modo de saúde é só NFO (todo servidor mostra o poster.jpg sem um folder.jpg); todo perfil a liga nos modos com movie.xml. Desligada, o folder.jpg não é verificado (proporções, tamanho, tipo de arquivo), a coluna Pasta mostra — e Buscar pôster/pasta não cria folder.jpg; um folder.jpg que faz as vezes de um pôster faltando continua verificado.
 - "Pôster e imagem da pasta diferentes" vem desligada por padrão.
 - "Título diferente entre NFO e XML" mostra os dois títulos locais; "Quando o Reparo automático não sabe qual é o título local certo" escolhe o que o Reparo automático faz nesse caso.
 - Um ID faltando: "Filme com UMA fonte só" e "Filme SEM fonte" podem ser cada um um erro, um aviso ou desligado.

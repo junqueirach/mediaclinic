@@ -36,7 +36,7 @@ A folder with movie metadata is always a movie, and so is a folder with one vide
 A folder with two or more movies (not the parts of one movie such as cd1 / cd2, not versions such as "Movie - 1080p") gives one row per movie. Each row reads only the files named after its video: <video>.nfo, <video>-poster.jpg, <video>-fanart.jpg, <video>.en.srt. Kodi reads these names when the source's option "Movies are in separate folders that match the movie title" is off; Plex, Jellyfin, Emby and Infuse are not tested yet.
 - poster.jpg, folder.jpg, fanart.jpg, movie.nfo and movie.xml in such a folder belong to no movie: the warning "Folder of several movies" lists them (Settings → Health Rules can turn it off).
 - The folder image, movie.xml, folder name and backdrop rules are off for these movies.
-- Read only in this version: the right-click fixes, Auto Repair, Rename Folder and Files and Move to Discard Folder skip these movies; Update, Open Folder and the reports work. The fixes come in the next version.
+- What writes: Auto Repair, Fix one issue — All Movies (the NFO edits), Fetch Poster and Fetch Fanart write only the movie's own files (<video>.nfo, <video>-poster.jpg, <video>-fanart.jpg), never folder.jpg, movie.xml or another movie's files. Auto Repair's step "Give the folder's poster.jpg / fanart.jpg / movie.nfo this movie's name" renames such a folder-level file for the only movie of the folder that has none (Undo renames it back; never folder.jpg or movie.xml). The other right-click fixes, Rename Folder and Files and Move to Discard Folder still skip these movies; Update, Open Folder and the reports work.
 - The movie panel says which video the row is.
 
 ## Updating single movies

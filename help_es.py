@@ -8,13 +8,18 @@
 TAB_01 = """
 # Primeros pasos
 
+## Novedades de la v0.20.4
+- Las conexiones seguras funcionan en todo PC: un PC que guarda un certificado antiguo y caducado (OMDb y fanart.tv fallaban con "problema de certificado") o al que le falta un certificado raíz ahora se conecta. Cuando se rechaza un certificado, el mensaje dice por qué (el reloj del PC, el certificado del sitio, otro servidor, un certificado en el que su PC no confía), y **Ayuda → Copiar información de diagnóstico…** lista las conexiones seguras.
+- "Uso folder.jpg" (Configuración → Reglas de estado): desactivado, folder.jpg no se revisa, la columna Carpeta muestra — y Obtener póster/carpeta no crea uno.
+- **Varias películas en una carpeta**: la Reparación automática, Corregir un problema, Obtener póster y Obtener fanart ahora escriben los archivos de cada película (<video>.nfo, <video>-poster.jpg, <video>-fanart.jpg); las demás correcciones siguen omitiendo esas películas.
+
 ## Novedades de la v0.20.3
 - **Obtener póster/carpeta…**: haga clic en una imagen para seleccionarla y luego en **Guardar** (un doble clic guarda al instante). **Guardar como** elige solo folder.jpg, solo el póster, o los dos; abierto desde "falta folder.jpg" empieza en solo folder.jpg, así su póster queda como está (pestaña Imágenes).
 - **Aceptar problemas de esta película…** (clic derecho): una película como excepción a una regla, por ejemplo "por debajo de 720p: no existe una copia mejor"; la regla sigue activa para las demás. Herramientas → **Excepciones aceptadas…** las lista.
 - **Mover a la carpeta de descarte…** (clic derecho): las películas que quiere eliminar se mueven a "_Discard (MediaClinic)" dentro de su biblioteca, nunca se eliminan; usted revisa esa carpeta y la elimina en el Explorador. Se indica a Kodi, Emby, Jellyfin y Plex que la omitan. Herramientas → **Abrir la carpeta de descarte**.
 - Varios archivos NFO: una corrección conserva el que está en uso y elimina los demás (copia antes). Una regla nueva, desactivada por defecto, encuentra NFO que ningún programa lee.
 - **Varias películas en una carpeta**: cada película tiene su propia fila, leída de los archivos con el nombre de su video (pestaña Scans y bibliotecas). En esta versión son solo lectura; las correcciones llegan en la próxima versión.
-- Biography está en la lista estándar de géneros; los errores de red dicen qué pasa (DNS, certificado, rechazado, proxy) en lugar de "No hay conexión a internet"; un póster que llega tarde de una carpeta de red lenta se muestra en el panel.
+- Biography está en la lista estándar de géneros; los mensajes de error de red explican el error que devolvió la conexión (DNS, certificado, rechazado, proxy) y qué probar, en lugar de "No hay conexión a internet"; un póster que llega tarde de una carpeta de red lenta se muestra en el panel.
 
 ## Novedades de la v0.20.2
 - **Renombrar carpeta y archivos…**: carpetas de películas nombradas según un patrón, los archivos las siguen, Deshacer renombra de vuelta (pestaña Calificaciones, géneros e IDs).
@@ -219,7 +224,7 @@ Una carpeta con metadatos de película es siempre una película, y también lo e
 Una carpeta con dos o más películas (no las partes de una película, como cd1 / cd2, ni versiones, como "Película - 1080p") da una fila por película. Cada fila lee solo los archivos con el nombre de su video: <video>.nfo, <video>-poster.jpg, <video>-fanart.jpg, <video>.es.srt. Kodi lee esos nombres cuando la opción de la fuente "Las películas están en carpetas separadas que coinciden con el título" está desactivada; Plex, Jellyfin, Emby e Infuse todavía no se han probado.
 - poster.jpg, folder.jpg, fanart.jpg, movie.nfo y movie.xml en una carpeta así no pertenecen a ninguna película: el aviso "Carpeta de varias películas" los lista (Configuración → Reglas de estado puede desactivarlo).
 - Las reglas de la imagen de carpeta, de movie.xml, del nombre de la carpeta y de los fondos quedan desactivadas para esas películas.
-- Solo lectura en esta versión: las correcciones del clic derecho, la Reparación automática, Renombrar carpeta y archivos y Mover a la carpeta de descarte omiten esas películas; Actualizar, Abrir carpeta y los informes funcionan. Las correcciones llegan en la próxima versión.
+- Qué escribe: la Reparación automática, Corregir un problema — todas las películas (las ediciones del NFO), Obtener póster y Obtener fanart escriben solo los archivos de la propia película (<video>.nfo, <video>-poster.jpg, <video>-fanart.jpg), nunca folder.jpg, movie.xml ni archivos de otra película. El paso de la Reparación automática "Dar el nombre de esta película al poster.jpg / fanart.jpg / movie.nfo de la carpeta" renombra un archivo así de la carpeta para la única película de la carpeta que no tiene uno (Deshacer lo renombra de vuelta; nunca folder.jpg ni movie.xml). Las demás correcciones del clic derecho, Renombrar carpeta y archivos y Mover a la carpeta de descarte siguen omitiendo esas películas; Actualizar, Abrir carpeta y los informes funcionan.
 - El panel de la película indica qué video es la fila.
 
 ## Actualizar películas sueltas
@@ -371,7 +376,7 @@ Qué lee cada programa (cada uno se comprobó en un servidor o dispositivo real)
 - Un ID o los votos solo en <IMDB_ID> / <TMDB> / <Votes> es una advertencia: los programas antiguos leen <IMDbId> / <TMDbId> / <VoteCount>, y la Reparación automática los agrega.
 
 ### Otras reglas
-- "Falta la imagen de carpeta" está desactivada cuando el modo de estado es solo NFO (todos los servidores muestran poster.jpg sin folder.jpg); todos los perfiles la activan en los modos con movie.xml.
+- "Uso folder.jpg" (la regla de la imagen de carpeta que falta) está desactivada cuando el modo de estado es solo NFO (todos los servidores muestran poster.jpg sin folder.jpg); todos los perfiles la activan en los modos con movie.xml. Desactivada, folder.jpg no se revisa (proporciones, tamaño, tipo de archivo), la columna Carpeta muestra — y Obtener póster/carpeta no crea folder.jpg; un folder.jpg que hace de póster que falta se sigue revisando.
 - "Póster e imagen de carpeta diferentes" está desactivada por defecto.
 - "El título difiere entre NFO y XML" nombra ambos títulos locales; "Cuando la Reparación automática no sabe cuál es el título local correcto" elige qué hace entonces la Reparación automática.
 - Un ID faltante: "Película con UNA sola fuente" y "Película SIN fuente" pueden ser cada una un error, una advertencia o estar desactivadas.

@@ -106,15 +106,28 @@ from settings_model import (                                         ### ADDED_B
     AUDIO_LANGUAGES, SUBTITLE_LANGUAGES,
     api_failure_text, classify_http_status, classify_network_reason,   # v0.19.1 B22
     network_cause,                                                     # v0.20.3 NE1
+    certificate_detail,                                                # v0.20.4 NC1
 )
+import net_tls                                                         ### NEW v0.20.4 NC1 — every https request ###
 
 
 FANARTTV_KEY_URL = "https://fanart.tv/get-an-api-key/"           ### NEW v0.19.1 I10 ###
 
 
-def _validate_failure_text(service_label, kind, other="", cause=None):   ### NEW v0.19.1 B22 ###
+def browse_filetypes(filetypes, is_windows=None):                    ### NEW v0.20.4 LX4 (r/kodi report) ###
+    """The Browse filters for this system. Outside Windows, programs have no ".exe" and Tk's "*.*" hides names without
+    a dot (gedit, firefox), so the ".exe" filter is dropped and "*.*" becomes "*"."""
+    if is_windows is None:
+        is_windows = os.name == "nt"
+    if is_windows:
+        return filetypes
+    out = [(label, "*" if pat == "*.*" else pat) for label, pat in filetypes if pat != "*.exe"]
+    return out or [("All", "*")]
+
+
+def _validate_failure_text(service_label, kind, other="", cause=None, detail=None):   ### NEW v0.19.1 B22 ###
     """'✗ <message> <advice>' — the same texts the main window uses."""
-    m, a = api_failure_text(service_label, kind, other, cause=cause)
+    m, a = api_failure_text(service_label, kind, other, cause=cause, detail=detail)   # v0.20.4 NC1: detail
     return f"✗ {m} {a}"
 
 
@@ -123,9 +136,11 @@ def _network_failure_text(service_label, reason):                ### NEW v0.20.3
     and the technical reason in app.log (tester RealTMC: OMDb said "No internet connection" while it answered)."""
     import logging as _logging
     cause = network_cause(reason)
-    _logging.getLogger("MediaClinic").info(f"Validate {service_label}: network error — {cause or 'cause unknown'}: "
-                                           f"{type(reason).__name__}: {reason}")
-    return _validate_failure_text(service_label, classify_network_reason(str(reason)), cause=cause)
+    detail = certificate_detail(reason)                         # v0.20.4 NC1 (None, None) unless net_tls diagnosed it
+    _logging.getLogger("MediaClinic").info(f"Validate {service_label}: network error — {cause or 'cause unknown'}"
+                                           + (f" ({detail[0]}{', ' + detail[1] if detail[1] else ''})"
+                                              if detail[0] else "") + f": {type(reason).__name__}: {reason}")
+    return _validate_failure_text(service_label, classify_network_reason(str(reason)), cause=cause, detail=detail)
 
 
 # ── Legacy quality tier name migration (v0.16.1) ─────────────────────────────
@@ -921,7 +936,7 @@ class SettingsDialog(DialogBase):
         return r
 
     def _browse_file(self, var, title, filetypes):              # v0.20.0 AU19: parent=self (it opened behind Settings)
-        p = filedialog.askopenfilename(parent=self, title=title, filetypes=filetypes)
+        p = filedialog.askopenfilename(parent=self, title=title, filetypes=browse_filetypes(filetypes))
         if p: var.set(p)
 
     # ── Tab 0: Tools ──────────────────────────────────────────────────────────
@@ -1231,7 +1246,7 @@ class SettingsDialog(DialogBase):
                 req = urllib.request.Request(url, headers={
                     "User-Agent": USER_AGENT,                   ### MODIFIED v0.19.4 B96d — was a fixed old version ###
                 })
-                with urllib.request.urlopen(req, timeout=8) as resp:
+                with net_tls.open_url(req, timeout=8) as resp:                ### v0.20.4 NC1 ###
                     raw = resp.read()
                 # Defensive gzip detection (no explicit Accept-Encoding sent)
                 if len(raw) >= 2 and raw[0] == 0x1f and raw[1] == 0x8b:
@@ -1279,7 +1294,7 @@ class SettingsDialog(DialogBase):
             try:
                 url = f"https://webservice.fanart.tv/v3/movies/603?api_key={key}"
                 req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})   ### MODIFIED v0.19.4 B96d ###
-                with urllib.request.urlopen(req, timeout=8) as resp:
+                with net_tls.open_url(req, timeout=8) as resp:                ### v0.20.4 NC1 ###
                     data = json.loads(resp.read())
                 if isinstance(data, dict) and (data.get("tmdb_id") or data.get("name")):
                     return True, "✓ " + _i18n.t("au.valid")
@@ -1316,7 +1331,7 @@ class SettingsDialog(DialogBase):
             try:
                 url = f"https://www.omdbapi.com/?apikey={key}&t=test&type=movie"
                 req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})   ### MODIFIED v0.19.4 B96d ###
-                with urllib.request.urlopen(req, timeout=8) as resp:
+                with net_tls.open_url(req, timeout=8) as resp:                ### v0.20.4 NC1 ###
                     data = json.loads(resp.read())
                 err = str(data.get("Error", "")).lower()
                 if data.get("Response") == "False" and "limit" in err:
@@ -2575,7 +2590,7 @@ class SettingsDialog(DialogBase):
         _check_row("poster_missing_with_folder",                              # NEW v0.19.2 F5
                    _i18n.t("set.also_when_folder_jpg_e5e2"))
         _check_row("missing_fanart",         _i18n.t("set.missing_fanart_c8a6"))
-        _check_row("missing_folder",         _i18n.t("set.missing_folder_image_off_795e"))   # v0.19.2 B35
+        _check_row("missing_folder",         _i18n.t("set.fj1_folder_used"))                 # v0.19.2 B35; v0.20.4 FJ1
         _check_row("no_actor_info",          _i18n.t("ac.set.rule"))                         # v0.20.1 AC2
         _check_row("cert_settings",          _i18n.t("cr.set.rule"))                         # v0.20.2 CR
         _check_row("profile_names_unread",   _i18n.t("f3.set.names_unread"))                 # v0.20.0 F3c

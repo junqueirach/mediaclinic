@@ -335,23 +335,34 @@ _API_FAILURE_TEXT = {
 API_PAUSE_SECONDS = {"rate_limited": 60, "daily_limit": 2 * 3600, "server_error": 300, "timeout": 300}
 
 
-def api_failure_text(service_label, kind, other_note="", cause=None):
+def api_failure_text(service_label, kind, other_note="", cause=None, detail=None):
     """(message, advice) for a failure kind; other_note is appended to the
     daily-limit advice (e.g. " TMDb ratings still work.").
-    ### v0.20.3 NE1 ### cause (network_cause) gives the real reason of an "offline" failure."""
+    ### v0.20.3 NE1 ### cause (network_cause) gives the real reason of an "offline" failure.
+    ### v0.20.4 NC1 ### detail = (certificate detail, issuer) from certificate_detail() for a certificate failure."""
     msg, adv = _API_FAILURE_TEXT.get(kind, ("{s} could not be reached.", "Try again later."))
-    if kind == "offline" and cause in _CAUSE_TEXT_EN:
+    d, issuer = detail if isinstance(detail, tuple) and len(detail) == 2 else (None, None)
+    if d == "intercepted" and not issuer:
+        d = None                                                # no name to show: the general certificate text
+    cert = kind in ("offline", "timeout") and cause == "certificate" and d in _CERT_TEXT_EN
+    if cert:
+        msg, adv = _CERT_TEXT_EN[d]
+    elif kind == "offline" and cause in _CAUSE_TEXT_EN:
         msg, adv = _CAUSE_TEXT_EN[cause]
     try:                                                         ### v0.20.0 AU23 — in the interface language ###
         import mc_i18n as _i18n
         k = f"au.fail.{kind if kind in _API_FAILURE_TEXT else 'other'}"
-        if kind == "offline" and cause in _CAUSE_TEXT_EN:
+        if cert:
+            k = f"net.cert.{d}"
+        elif kind == "offline" and cause in _CAUSE_TEXT_EN:
             k = f"au.fail.cause.{cause}"
         if _i18n.has(k + ".msg"):
-            return _i18n.t(k + ".msg", s=service_label), _i18n.t(k + ".adv", other=other_note, s=service_label)
+            return (_i18n.t(k + ".msg", s=service_label, issuer=issuer or ""),
+                    _i18n.t(k + ".adv", other=other_note, s=service_label, issuer=issuer or ""))
     except ImportError:
         pass
-    return msg.format(s=service_label), adv.format(other=other_note, s=service_label)
+    return (msg.format(s=service_label, issuer=issuer or ""),
+            adv.format(other=other_note, s=service_label, issuer=issuer or ""))
 
 
 ### NEW v0.20.3 NE1 — the real cause of a network error (tester RealTMC: "No internet connection" while OMDb worked) ###
@@ -370,9 +381,40 @@ _CAUSE_TEXT_EN = {
                     "A firewall, antivirus web protection or a VPN may block it; try again, and check those if it persists."),
     "proxy":       ("{s} cannot be reached through the proxy.",
                     "Check the proxy settings of the system."),
-    "unreachable": ("No network: {s} cannot be reached.",
+    "unreachable": ("{s} cannot be reached: the computer reports that the network is unreachable.",   # v0.20.4 WD1
                     "Check that the computer is connected and try again."),
 }
+
+
+### NEW v0.20.4 NC1 — why a certificate was refused (net_tls works it out when both of its verifiers refuse) ###
+CERT_DETAILS = ("clock", "server_expired", "expired_unsure", "hostname", "intercepted")
+_CERT_TEXT_EN = {
+    "clock":          ("{s}: the site's certificate is not valid yet by this PC's clock.",
+                       "This PC's date or time may be wrong: set them automatically in the system settings, then try "
+                       "again."),
+    "server_expired": ("{s}: the site's security certificate has expired.",
+                       "This is on the site's side; try again later."),
+    "expired_unsure": ("{s}: the security certificate looks expired.",
+                       "Check this PC's date and time; if they are right, the site's certificate has expired: try "
+                       "again later."),
+    "hostname":       ("{s}: the certificate that came back is for another server.",
+                       "A DNS filter, parental control or a hotel / public Wi-Fi login page may answer instead of the "
+                       "site; check it, then try again."),
+    "intercepted":    ('{s}: the site\'s certificate is issued by "{issuer}", which neither this PC nor the bundled '
+                       'list trusts.',
+                       "Antivirus web protection or a company proxy that inspects secure connections may cause this; "
+                       "allow MediaClinic or the site in it, or pause that protection, then try again."),
+}
+
+
+def certificate_detail(reason):
+    """(detail, issuer) of a certificate failure that net_tls diagnosed — from the exception or its URLError — or
+    (None, None). Pure: reads the attributes net_tls sets (mc_tls_detail, mc_tls_issuer)."""
+    for o in (reason, getattr(reason, "reason", None)):
+        d = getattr(o, "mc_tls_detail", None)
+        if d:
+            return d, getattr(o, "mc_tls_issuer", None)
+    return None, None
 
 
 def network_cause(reason) -> "str | None":

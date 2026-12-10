@@ -110,13 +110,18 @@ def format_errors(text):
 TAB_START = """
 # Getting Started
 
+## New in v0.20.4
+- Secure connections work on every PC: a PC that keeps an old, expired certificate (OMDb and fanart.tv failed with "certificate problem") or lacks a root certificate now connects. When a certificate is refused, the message says why (the PC's clock, the site's certificate, another server, a certificate your PC does not trust), and **Help → Copy Diagnostic Info…** lists the secure connections.
+- "I use folder.jpg" (Settings → Health Rules): off, folder.jpg is not checked, the Folder column shows —, and Fetch Poster/Folder does not create one.
+- **Several movies in one folder**: Auto Repair, Fix one issue, Fetch Poster and Fetch Fanart now write each movie's own files (<video>.nfo, <video>-poster.jpg, <video>-fanart.jpg); the other fixes still skip these movies.
+
 ## New in v0.20.3
 - **Fetch Poster/Folder…**: click an image to select it, then **Save** (a double-click saves at once). **Save as** chooses folder.jpg only, the poster only, or both; opened from "folder.jpg missing" it starts on folder.jpg only, so your poster stays as it is (Images tab).
 - **Accept Issues for This Movie…** (right-click): one movie as an exception to a rule, for example "below 720p: no better copy exists"; the rule stays on for the others. Tools → **Accepted Exceptions…** lists them.
 - **Move to Discard Folder…** (right-click): the movies you want to delete are moved into "_Discard (MediaClinic)" inside their library, never deleted; you check that folder and delete it in Explorer. Kodi, Emby, Jellyfin and Plex are told to skip it. Tools → **Open Discard Folder**.
 - Several NFO files: a Fix keeps the one in use and deletes the others (backup first). A new rule, off by default, finds NFOs no program reads.
 - **Several movies in one folder**: each movie gets its own row, read from the files named after its video (Scans & Libraries tab). In this version they are read only; the fixes come in the next version.
-- Biography is in the standard genre list; network errors say what is wrong (DNS, certificate, refused, proxy) instead of "No internet connection"; a poster that arrives late from a slow share still shows in the panel.
+- Biography is in the standard genre list; network error messages explain the error the connection returned (DNS, certificate, refused, proxy) and what to try, instead of "No internet connection"; a poster that arrives late from a slow share still shows in the panel.
 
 ## New in v0.20.2
 - **Rename Folder and Files…**: movie folders named from a pattern, the files follow, Undo renames back (Ratings, Genres & IDs tab).
@@ -321,7 +326,7 @@ A folder with movie metadata is always a movie, and so is a folder with one vide
 A folder with two or more movies (not the parts of one movie such as cd1 / cd2, not versions such as "Movie - 1080p") gives one row per movie. Each row reads only the files named after its video: <video>.nfo, <video>-poster.jpg, <video>-fanart.jpg, <video>.en.srt. Kodi reads these names when the source's option "Movies are in separate folders that match the movie title" is off; Plex, Jellyfin, Emby and Infuse are not tested yet.
 - poster.jpg, folder.jpg, fanart.jpg, movie.nfo and movie.xml in such a folder belong to no movie: the warning "Folder of several movies" lists them (Settings → Health Rules can turn it off).
 - The folder image, movie.xml, folder name and backdrop rules are off for these movies.
-- Read only in this version: the right-click fixes, Auto Repair, Rename Folder and Files and Move to Discard Folder skip these movies; Update, Open Folder and the reports work. The fixes come in the next version.
+- What writes: Auto Repair, Fix one issue — All Movies (the NFO edits), Fetch Poster and Fetch Fanart write only the movie's own files (<video>.nfo, <video>-poster.jpg, <video>-fanart.jpg), never folder.jpg, movie.xml or another movie's files. Auto Repair's step "Give the folder's poster.jpg / fanart.jpg / movie.nfo this movie's name" renames such a folder-level file for the only movie of the folder that has none (Undo renames it back; never folder.jpg or movie.xml). The other right-click fixes, Rename Folder and Files and Move to Discard Folder still skip these movies; Update, Open Folder and the reports work.
 - The movie panel says which video the row is.
 
 ## Updating single movies
@@ -473,7 +478,7 @@ What each program reads (each was checked on a real server or device):
 - An ID or the votes only in <IMDB_ID> / <TMDB> / <Votes> is a warning: the old programs read <IMDbId> / <TMDbId> / <VoteCount>, and Auto Repair adds them.
 
 ### Other rules
-- "Missing folder image" is off when the health mode is NFO only (every server shows poster.jpg without a folder.jpg); every preset turns it on in the modes with movie.xml.
+- "I use folder.jpg" (the rule for a missing folder image) is off when the health mode is NFO only (every server shows poster.jpg without a folder.jpg); every preset turns it on in the modes with movie.xml. Off, folder.jpg is not checked at all (proportions, size, file type), the Folder column shows — and Fetch Poster/Folder creates no folder.jpg; a folder.jpg that stands in for a missing poster is still checked.
 - "Poster and folder image are different" is off by default.
 - "Title mismatch" names both local titles; "When Repair All cannot tell the right local title" chooses what Auto Repair does then.
 - A missing ID: "Movie with ONE source only" and "Movie with NO source" can each be an error, a warning or off.

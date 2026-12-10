@@ -23,7 +23,7 @@ jobs:
       - name: System packages (Tk, virtual display, FFmpeg)
         run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb ffmpeg
       - name: Python packages
-        run: pip install pyinstaller==6.11.1 pillow openpyxl jsonschema pytest
+        run: pip install pyinstaller==6.11.1 pillow openpyxl jsonschema pytest "truststore>=0.10.5" certifi   # v0.20.4 NC1
       - name: Tests from source (virtual display)
         # v0.20.2 LX2: the Tk crash on this runner (Tk 8.6.12 + a colour emoji font) is fixed in the app, so the
         # end-to-end self-test runs here again (the newest tests/selftest_v*.py, as in ci.yml)
@@ -38,7 +38,7 @@ jobs:
         run: |
           pyinstaller --noconfirm --clean --windowed --name MediaClinic \
             --add-data "MediaClinic.ico:." --add-data "MediaClinic-small.ico:." --add-data "third_party:third_party" \
-            --collect-all PIL --collect-all openpyxl \
+            --collect-all PIL --collect-all openpyxl --collect-all certifi --collect-all truststore \
             --hidden-import help_pt_br --hidden-import help_es \
             --exclude-module win32api --exclude-module win32con --exclude-module pywintypes --exclude-module win32evtlog \
             mediaclinic.py

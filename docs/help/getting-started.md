@@ -2,13 +2,18 @@
 
 # Getting Started
 
+## New in v0.20.4
+- Secure connections work on every PC: a PC that keeps an old, expired certificate (OMDb and fanart.tv failed with "certificate problem") or lacks a root certificate now connects. When a certificate is refused, the message says why (the PC's clock, the site's certificate, another server, a certificate your PC does not trust), and **Help → Copy Diagnostic Info…** lists the secure connections.
+- "I use folder.jpg" (Settings → Health Rules): off, folder.jpg is not checked, the Folder column shows —, and Fetch Poster/Folder does not create one.
+- **Several movies in one folder**: Auto Repair, Fix one issue, Fetch Poster and Fetch Fanart now write each movie's own files (<video>.nfo, <video>-poster.jpg, <video>-fanart.jpg); the other fixes still skip these movies.
+
 ## New in v0.20.3
 - **Fetch Poster/Folder…**: click an image to select it, then **Save** (a double-click saves at once). **Save as** chooses folder.jpg only, the poster only, or both; opened from "folder.jpg missing" it starts on folder.jpg only, so your poster stays as it is (Images tab).
 - **Accept Issues for This Movie…** (right-click): one movie as an exception to a rule, for example "below 720p: no better copy exists"; the rule stays on for the others. Tools → **Accepted Exceptions…** lists them.
 - **Move to Discard Folder…** (right-click): the movies you want to delete are moved into "_Discard (MediaClinic)" inside their library, never deleted; you check that folder and delete it in Explorer. Kodi, Emby, Jellyfin and Plex are told to skip it. Tools → **Open Discard Folder**.
 - Several NFO files: a Fix keeps the one in use and deletes the others (backup first). A new rule, off by default, finds NFOs no program reads.
 - **Several movies in one folder**: each movie gets its own row, read from the files named after its video (Scans & Libraries tab). In this version they are read only; the fixes come in the next version.
-- Biography is in the standard genre list; network errors say what is wrong (DNS, certificate, refused, proxy) instead of "No internet connection"; a poster that arrives late from a slow share still shows in the panel.
+- Biography is in the standard genre list; network error messages explain the error the connection returned (DNS, certificate, refused, proxy) and what to try, instead of "No internet connection"; a poster that arrives late from a slow share still shows in the panel.
 
 ## New in v0.20.2
 - **Rename Folder and Files…**: movie folders named from a pattern, the files follow, Undo renames back (Ratings, Genres & IDs tab).

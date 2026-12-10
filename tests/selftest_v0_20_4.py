@@ -1,5 +1,5 @@
 # =============================================================================
-# selftest_v0_20_3.py
+# selftest_v0_20_4.py
 # Metadata & MediaClinic — v0.19.4 self-test
 # Author:  Luiz Junqueira & Claude AI
 #
@@ -10,7 +10,7 @@
 # your real settings.json is never touched.
 #
 # RUN (from the v.0.20.0 folder):
-#   python selftest_v0_20_3.py
+#   python selftest_v0_20_4.py
 # Exit code 0 = all tests passed.  A real FFmpeg install is used when found
 # (video/audio tests are skipped otherwise).  The main window stays hidden;
 # a few dialogs may flash briefly.
@@ -32,7 +32,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 # named mediaclinic.py on GitHub or mediaclinic_v0_18_3.py locally.
 _APP_DIR = _HERE
 for _cand in (_HERE, os.path.dirname(_HERE)):
-    if any(os.path.isfile(os.path.join(_cand, n)) for n in ("mediaclinic.py", "mediaclinic_v0_20_3.py")):
+    if any(os.path.isfile(os.path.join(_cand, n)) for n in ("mediaclinic.py", "mediaclinic_v0_20_4.py")):
         _APP_DIR = _cand; break
 os.chdir(_APP_DIR)
 sys.path.insert(0, _APP_DIR)
@@ -98,7 +98,7 @@ def _st1_cleanup(tmp, done=[]):
         return
     done.append(1)
     try:
-        _mc = sys.modules.get("mediaclinic") or sys.modules.get("mediaclinic_v0_20_3")
+        _mc = sys.modules.get("mediaclinic") or sys.modules.get("mediaclinic_v0_20_4")
         if _mc is not None and hasattr(_mc, "kill_all_ffmpeg"):
             _mc.kill_all_ffmpeg()
     except Exception:
@@ -150,7 +150,7 @@ with open(os.path.join(os.environ["MEDIACLINIC_CONFIG_DIR"], "settings.json"), "
 try:
     import mediaclinic as mc                     # GitHub layout
 except ImportError:
-    import mediaclinic_v0_20_3 as mc             # local versioned copy
+    import mediaclinic_v0_20_4 as mc             # local versioned copy
 # the ID-writer checks (B13, B14, B125 …) were written for "every tag style"; RD12's check covers both modes and
 # the v0.20.1 default ("<uniqueid> only")
 mc.SETTINGS.setdefault("health_rules", {})["nfo_id_tags"] = "all"
@@ -424,7 +424,7 @@ check("last_results migrated out of settings.json", mc.SETTINGS.get("last_result
 check("cache file holds migrated row", sc.load_results_cache() and sc.load_results_cache()[0]["subfolder"] == "OldRow")
 _cfg = json.load(open(sc.CONFIG_PATH, encoding="utf-8"))
 check("settings.json no longer contains rows", _cfg.get("last_results") == [])
-check("APP_VERSION", mc.APP_VERSION == "0.20.3")
+check("APP_VERSION", mc.APP_VERSION == "0.20.4")
 # ### NEW v0.19.2 B35 ### the seeded settings.json has no migration marker → the one-time switch-off ran at import
 check("B35: migration at start: both folder rules OFF, marker saved; no notice (this seed never stored them ON)",
       mc.SETTINGS["health_rules"]["missing_folder"] is False and mc.SETTINGS["health_rules"]["poster_folder_identical"] is False
@@ -518,7 +518,8 @@ check("v0.19 desc text is per-reason and names the rule level", "below the minim
 r = scan(M_BADIMG, use_ffprobe=False)
 check("v0.19 truncated JPEG → corrupt poster error", r["poster_corrupt"] and r["poster_status"] == mc.STATUS_ERROR and "Corrupt poster image (cannot be decoded)" in r["health_errors"], (r["poster_desc"], r["health_errors"]))
 check("v0.19 garbage .jpg → corrupt fanart error", r["fanart_corrupt"] and "Corrupt fanart image (cannot be decoded)" in r["health_errors"], r["fanart_desc"])
-check("v0.19 PNG named folder.jpg decoded + mismatch warning", (not r["folder_corrupt"]) and r["folder_format"] == "PNG" and r["folder_dim"] == "1000\u00d71500" and r["folder_quality"] == "1080p" and any("folder.jpg is a PNG file (extension mismatch)" in x for x in r["health_warnings"]), (r["folder_format"], r["folder_dim"], r["health_warnings"]))
+_w_used = [str(x) for x in mc.compute_movie_health_detailed(r, dict(mc.SETTINGS["health_rules"], missing_folder=True), mc.SETTINGS)[2]]   # v0.20.4 FJ1
+check("v0.19 PNG named folder.jpg decoded + mismatch warning (v0.20.4 FJ1: only for a user who uses folder.jpg)", (not r["folder_corrupt"]) and r["folder_format"] == "PNG" and r["folder_dim"] == "1000\u00d71500" and r["folder_quality"] == "1080p" and any("folder.jpg is a PNG file (extension mismatch)" in x for x in _w_used) and (mc.SETTINGS["health_rules"].get("missing_folder") or not any("folder.jpg is a PNG file" in str(x) for x in r["health_warnings"])), (r["folder_format"], r["folder_dim"], _w_used, r["health_warnings"]))
 check("v0.19 probe_image: signature not extension", mc.detect_image_format(os.path.join(M_BADIMG, "folder.jpg")) == "PNG" and mc.probe_image(os.path.join(M_BADIMG, "fanart.jpg"))["format"] is None)
 _pad = os.path.join(_TMP, "pad.jpg"); open(_pad, "wb").write(_src + b"\x00" * 32)
 check("v0.19 trailing padding after EOI is not corrupt", mc.probe_image(_pad)["decode_ok"] is True)
@@ -1173,7 +1174,14 @@ _dvd2 = _kodi_dir("DVD Flat", None, {"movie.nfo": "nfo", "poster.jpg": _P})
 _bin(os.path.join(_dvd2, "VIDEO_TS.IFO"), 2048); _bin(os.path.join(_dvd2, "VTS_01_1.VOB"), 5000)
 _r = scan(_dvd2, use_ffprobe=False)
 check("B23 disc: VIDEO_TS.IFO directly in the movie folder + movie.nfo + poster.jpg", _r["video_ext"] == "DVD" and os.path.basename(_r["nfo_path"]) == "movie.nfo" and _r["poster_exists"] and _r["poster_style"] == "plain", (_r["video_ext"], _r["nfo_path"]))
-check("B23 disc: plain disc folder → Fetch Poster writes poster.jpg + folder.jpg", [os.path.basename(x) for x in mc.artwork_targets_for_fetch(_dvd2, "poster")[0]] == ["poster.jpg", "folder.jpg"])
+_hr_b23 = dict(mc.SETTINGS["health_rules"])                     # v0.20.4 FJ1: folder.jpg only for a user who uses it
+mc.SETTINGS["health_rules"]["missing_folder"] = True
+_t_b23on = [os.path.basename(x) for x in mc.artwork_targets_for_fetch(_dvd2, "poster")[0]]
+mc.SETTINGS["health_rules"]["missing_folder"] = False
+_t_b23off = [os.path.basename(x) for x in mc.artwork_targets_for_fetch(_dvd2, "poster")[0]]
+mc.SETTINGS["health_rules"] = _hr_b23
+check("B23 disc: plain disc folder → Fetch Poster writes poster.jpg + folder.jpg (v0.20.4 FJ1: folder.jpg only with "
+      "'I use folder.jpg' on)", _t_b23on == ["poster.jpg", "folder.jpg"] and _t_b23off == ["poster.jpg"], (_t_b23on, _t_b23off))
 _bd = _kodi_dir("BluRay Movie (2010)", None, {os.path.join("BDMV", "index-poster.png"): ("png", 1000, 1500), os.path.join("BDMV", "index.nfo"): "nfo", os.path.join("BDMV", "index-fanart.jpg"): _F})
 _bin(os.path.join(_bd, "BDMV", "index.bdmv"), 1024); _bin(os.path.join(_bd, "BDMV", "STREAM", "00001.m2ts"), 3000); _bin(os.path.join(_bd, "BDMV", "STREAM", "00002.m2ts"), 8000)
 _r = scan(_bd, use_ffprobe=False)
@@ -3561,7 +3569,7 @@ _fb79 = open(_fold79, "rb").read()
 _new79 = os.path.join(_d79, "new_src.jpg"); _jpeg(_new79, 400, 600)
 _nb79 = open(_new79, "rb").read()
 _bodies79 = [_html79, _nb79]
-urllib.request.urlopen = lambda req, timeout=None: _Resp79(_bodies79.pop(0))
+urllib.request.urlopen = lambda req, timeout=None, **kw: _Resp79(_bodies79.pop(0))   # v0.20.4 NC1: context=
 try:
     _dl79a = mc._tmdb_download_image("https://image.tmdb.org/t/p/original/h.jpg", _fold79)
     _kept79 = open(_fold79, "rb").read() == _fb79
@@ -3695,7 +3703,7 @@ class _R83:
 import urllib.request as _ur83
 _o83 = (mc.upscaler_dir, _ur83.urlopen, os.replace)
 mc.upscaler_dir = lambda: _up83
-_ur83.urlopen = lambda url, timeout=None: _R83()
+_ur83.urlopen = lambda url, timeout=None, **kw: _R83()                  # v0.20.4 NC1: context=
 def _locked83(a, b, *x, **k):
     if os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(_up83)):
         raise PermissionError(32, "The process cannot access the file because it is being used by another process")
@@ -5517,7 +5525,7 @@ class _Resp:
     def __enter__(s): return s
     def __exit__(s, *a): return False
 _jpeg(os.path.join(_TMP, "real4.jpg"), 8, 8); _REAL_JPEG4 = open(os.path.join(_TMP, "real4.jpg"), "rb").read()   ### NEW v0.19.4 B79 ###
-def _fake_open(req, timeout=None):
+def _fake_open(req, timeout=None, **kw):     # v0.20.4 NC1: context=
     calls["n"] += 1
     if calls["n"] < 3:
         raise urllib.error.HTTPError(req.full_url, 503, "busy", {}, io.BytesIO(b"{}"))
@@ -5529,7 +5537,7 @@ try:
     ok, err = mc._tmdb_download_image("https://image.tmdb.org/t/p/original/x.jpg", dest)
     check("503 is retried and eventually succeeds", ok and calls["n"] == 3, f"ok={ok} err={err} calls={calls['n']}")
     calls["n"] = 0
-    def _fake_404(req, timeout=None):
+    def _fake_404(req, timeout=None, **kw):   # v0.20.4 NC1: context=
         calls["n"] += 1
         raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, io.BytesIO(b'{"status_message":"gone"}'))
     urllib.request.urlopen = _fake_404
@@ -7896,15 +7904,16 @@ def ui_tests():
                 getattr(mc, _fn6)(*_args6)
             except mc.SharedFolderReadOnly:
                 _refused6.append(_fn6)
-        _plans6 = [mc._auto_repair_plan(r, mc.SETTINGS) for r in _rows6]
+        _plans6 = [[c for c, _l in mc._auto_repair_plan(r, mc.SETTINGS) if c not in mc.SHARED_AR_CODES]
+                   for r in _rows6]                                # v0.20.4 F6: only its own NFO's edits are planned
         _steps6 = []
         _job6 = mc._BatchJob(app, list(_rows6) + list(_alone6), "F6 test batch")
         _done6 = []
         on_ui(lambda: _job6.run(lambda j, it: (_steps6.append(it.get("subfolder")), False)[1], lambda j: _done6.append(j)))
         wait_for(lambda: _done6, 20)
-        check("F6: nothing writes into a folder of several movies — the backup step, image writes (also extrafanart\\) "
-              "refuse; Auto Repair plans nothing; a batch job skips those movies ('read only in this version') and still "
-              "runs the others", _refused6 == ["_backup_ok", "_batch_backup_ok", "write_image_atomic", "write_image_atomic"]
+        check("F6: without a write scope nothing writes into a folder of several movies — the backup step, image writes "
+              "(also extrafanart\\) refuse; Auto Repair plans only NFO edits (v0.20.4); a batch job that is not opened "
+              "for them skips those movies and still runs the others", _refused6 == ["_backup_ok", "_batch_backup_ok", "write_image_atomic", "write_image_atomic"]
               and _plans6 == [[], [], [], []] and _steps6 == ["Alone (2005)"]
               and _done6 and _done6[0].skipped.get(mc._i18n.t("f6.skip")) == 4,
               (_refused6, _plans6, _steps6, _done6 and dict(_done6[0].skipped)))
@@ -7928,15 +7937,184 @@ def ui_tests():
         _ro_ok6 = [k for k, (_l, fn, why) in _ents6.items() if fn is not None]
         _wr_off6 = [k for k, (_l, fn, why) in _ents6.items() if why == _ny6]
         _need_ro6 = [mc.ctx_action_key("📂  " + mc._i18n.t("act.open_folder")), mc.ctx_action_key("🔄  " + mc._i18n.t("act.update_no_ff"))]
+        _need_ro6.append(mc.ctx_action_key("🛠  " + mc._i18n.t("ctx.auto_repair")))   # v0.20.4 F6: opened (own NFO)
         _need_off6 = [mc.ctx_action_key(mc.IMAGE_FIX_LABEL), mc.ctx_action_key(mc.RN_LABEL),
-                      mc.ctx_action_key("🛠  " + mc._i18n.t("ctx.auto_repair")), mc.ctx_action_key("🗑  " + mc._i18n.t("df1.ctx"))]
-        check("F6: right-click on such a movie — Open Folder / Update stay, the writing entries (Fix Image, Rename, Auto "
-              "Repair, Discard …) are greyed 'not yet for a movie in a folder of several movies' (Q7)",
+                      mc.ctx_action_key("🗑  " + mc._i18n.t("df1.ctx"))]
+        check("F6: right-click on such a movie — Open Folder / Update / Auto Repair (v0.20.4) stay, the other writing "
+              "entries (Fix Image, Rename, Discard …) are greyed 'not yet for a movie in a folder of several movies'",
               all(k in _ro_ok6 for k in _need_ro6) and all(k in _wr_off6 for k in _need_off6),
               ([k for k in _need_ro6 if k not in _ro_ok6], [k for k in _need_off6 if k not in _wr_off6]))
         on_ui(lambda: app._build_ctx_menu(None, _alone6[0], [_alone6[0]]))
         check("F6: a movie in its own folder keeps every right-click entry (no regression)",
               not app._ctx_shared and not any(why == _ny6 for _l, _f, why in app._ctx_entries.values()))
+
+        # ── v0.20.4 F6 writers, phase 1: a write scope per movie, ownership by the readers' rule, the NFO edits ──
+        import hashlib
+        LIB7 = os.path.join(_TMP, "f6w_lib")                       # its own library: the later F6 scan checks list LIB6
+        _sh7 = os.path.join(LIB7, "Two Films")
+        os.makedirs(_sh7)
+        _amp7 = lambda t: ("<?xml version='1.0' encoding='UTF-8'?>\n<movie><title>" + t + " & Co</title><year>2009</year>"
+                           "<uniqueid type=\"tmdb\" default=\"true\">603</uniqueid></movie>\n")
+        _w6(_sh7, "One (2009).mkv"); _w6(_sh7, "Two (2010).mkv")
+        _w6(_sh7, "One (2009).nfo", _amp7("One")); _w6(_sh7, "Two (2010).nfo", _amp7("Two")); _w6(_sh7, "movie.nfo", _amp7("Folder"))
+        _jpg6(_sh7, "poster.jpg")
+        _rows7 = mc.scan_folder_rows(_sh7, "Two Films", use_ffprobe=False)
+        for _r7 in _rows7:
+            _r7["library_root"] = LIB7
+        mc.finalize_results(_rows7)
+        mc.note_shared_rows(_rows7)
+        _one7 = {r["item_video"]: r for r in _rows7}["One (2009).mkv"]
+        _hash7 = lambda: {n: hashlib.sha256(open(os.path.join(_sh7, n), "rb").read()).hexdigest() for n in os.listdir(_sh7)}
+        _before7 = _hash7()
+
+        def _refused7(p):
+            try:
+                mc.shared_write_refused(p)
+                return False
+            except mc.SharedFolderReadOnly:
+                return True
+        mc.set_write_scope(_one7)
+        try:
+            _g7 = [_refused7(os.path.join(_sh7, n)) for n in ("One (2009).nfo", "One (2009)-poster.jpg", "Two (2010).nfo",
+                                                             "movie.nfo", "poster.jpg", "folder.jpg", "movie.xml")]
+            _g7.append(_refused7(os.path.join(_sh7, "extrafanart", "One (2009)-fanart1.jpg")))
+        finally:
+            mc.set_write_scope(None)
+        check("F6 writers: in One's write scope only One's own files pass (its NFO, its '<video>-poster.jpg'); Two's NFO, "
+              "the folder-level movie.nfo / poster.jpg / folder.jpg / movie.xml and sub-folders stay refused; without a "
+              "scope everything is refused",
+              _g7 == [False, False, True, True, True, True, True, True] and _refused7(os.path.join(_sh7, "One (2009).nfo")), _g7)
+        _plan7 = [c for c, _l in mc._auto_repair_plan(_one7, mc.SETTINGS)]
+        _bad7 = [c for c in _plan7 if c not in mc.SHARED_AR_CODES]
+        _bk7 = {r["name"] for r in sc.list_backup_runs(_BK)}
+        _ent7 = app._auto_repair_worker([_one7], {"steps": ["amp_fix"]})
+        _after7 = _hash7()
+        _chg7 = sorted(n for n in _after7 if _after7[n] != _before7.get(n))
+        _txt7 = open(os.path.join(_sh7, "One (2009).nfo"), encoding="utf-8").read()
+        check("F6 writers: Auto Repair on One (a bare '&' in its NFO) changes ONLY 'One (2009).nfo' — Two's NFO, movie.nfo "
+              "and poster.jpg keep their bytes",
+              "amp_fix" in _plan7 and not _bad7 and _chg7 == ["One (2009).nfo"] and "&amp; Co" in _txt7 and getattr(mc._F6_SCOPE, "folder", None) is None,
+              (_plan7, _chg7, _ent7))
+        _new7 = [r for r in sc.list_backup_runs(_BK) if r["name"] not in _bk7]
+        _res7 = sc.restore_backup_run(_BK, _new7[0]["folder"]) if _new7 else None
+        check("F6 writers: Backup History / Undo puts the folder back byte for byte (one run, One's NFO only)",
+              _new7 and _hash7() == _before7 and len(_new7[0]["files"]) == 1, (_new7[:1], _res7))
+        _job7 = mc._BatchJob(app, [_one7, {k: v for k, v in _one7.items()}], "F6 writers test")
+        _job7.shared_ok = True
+        _wrote7, _done7 = [], []
+
+        def _st7(j, it):
+            tgt = os.path.join(_sh7, "Two (2010).nfo") if _wrote7 else os.path.join(_sh7, "One (2009).nfo")
+            mc.shared_write_refused(tgt)
+            _wrote7.append(os.path.basename(tgt))
+            return False
+        on_ui(lambda: _job7.run(_st7, lambda j: _done7.append(j)))
+        wait_for(lambda: _done7, 20)
+        check("F6 writers: a batch job opened for these movies runs each in its own scope (One's NFO passes; a step that "
+              "would touch Two's NFO fails as an error, nothing written); other jobs still skip them",
+              _wrote7 == ["One (2009).nfo"] and _done7 and len(_done7[0].errors) == 1 and _hash7() == _before7,
+              (_wrote7, _done7 and _done7[0].errors))
+
+        # ── v0.20.4 F6 writers, phase 2: Fetch Poster / Fanart write the movie's own file only ──
+        _tp7 = mc.fetch_targets_for_row(_one7, "poster")
+        _tf7 = mc.fetch_targets_for_row(_one7, "fanart")
+        _ta7 = mc.fetch_targets_for_row(_alone6[0], "poster")
+        check("F6 writers: Fetch Poster / Fanart for a movie of a shared folder target only '<video>-poster.jpg' / "
+              "'<video>-fanart.jpg' (never folder.jpg or poster.jpg); a movie in its own folder keeps its targets",
+              _tp7 == ([os.path.join(_sh7, "One (2009)-poster.jpg")], []) and _tf7 == ([os.path.join(_sh7, "One (2009)-fanart.jpg")], [])
+              and _ta7 == mc.artwork_targets_for_fetch(_al6, "poster"), (_tp7, _tf7, _ta7))
+        _b4_7 = _hash7()
+        _jb7 = io.BytesIO(); _I6.new("RGB", (400, 600), (10, 90, 10)).save(_jb7, "JPEG", quality=85)
+        mc.set_write_scope(_one7)
+        try:
+            mc.write_image_atomic(_tp7[0][0], _jb7.getvalue())
+            _ref7 = False
+            try:
+                mc.write_image_atomic(os.path.join(_sh7, "poster.jpg"), _jb7.getvalue())
+            except mc.SharedFolderReadOnly:
+                _ref7 = True
+        finally:
+            mc.set_write_scope(None)
+        _a4_7 = _hash7()
+        check("F6 writers: in One's scope its new poster is written and the folder's poster.jpg is refused; every other "
+              "file keeps its bytes",
+              _ref7 and set(_a4_7) - set(_b4_7) == {"One (2009)-poster.jpg"}
+              and all(_a4_7[n] == _b4_7[n] for n in _b4_7), sorted(set(_a4_7) - set(_b4_7)))
+        os.remove(_tp7[0][0])
+
+        # ── v0.20.4 F6 writers, phase 3 (Q3): the folder's poster.jpg / movie.nfo get the name of the one movie without ──
+        _sh8 = os.path.join(LIB7, "Three Films")
+        os.makedirs(_sh8)
+        for _n8 in ("Alpha (2001).mkv", "Beta (2002).mkv", "Gamma (2003).mkv"):
+            _w6(_sh8, _n8)
+        _w6(_sh8, "Alpha (2001).nfo", _amp7("Alpha").replace(" & Co", "")); _w6(_sh8, "Beta (2002).nfo", _amp7("Beta").replace(" & Co", ""))
+        _w6(_sh8, "movie.nfo", _amp7("Gamma").replace(" & Co", "").replace("<year>2009</year>", "<year>2003</year>"))
+        _jpg6(_sh8, "Alpha (2001)-poster.jpg"); _jpg6(_sh8, "poster.jpg"); _jpg6(_sh8, "folder.jpg")
+        _rows8 = mc.scan_folder_rows(_sh8, "Three Films", use_ffprobe=False)
+        for _r8 in _rows8:
+            _r8["library_root"] = LIB7
+        mc.finalize_results(_rows8)
+        _by8 = {r["item_video"]: r for r in _rows8}
+        _g8 = _by8["Gamma (2003).mkv"]
+        _h8 = lambda: {n: hashlib.sha256(open(os.path.join(_sh8, n), "rb").read()).hexdigest() for n in os.listdir(_sh8)}
+        _pre8 = _h8()
+        check("F6 Q3: the rename candidates come from the scan — Gamma (the only movie without an NFO) gets movie.nfo; "
+              "poster.jpg goes to nobody (Beta and Gamma both lack a poster); folder.jpg is never renamed",
+              _g8["shared_renames"] == [("movie.nfo", "Gamma (2003).nfo")] and _by8["Beta (2002).mkv"]["shared_renames"] == []
+              and "shared_names" in [c for c, _l in mc._auto_repair_plan(_g8, mc.SETTINGS)][:2]
+              and "shared_names" not in [c for c, _l in mc._auto_repair_plan(_by8["Beta (2002).mkv"], mc.SETTINGS)],
+              (_g8["shared_renames"], _by8["Beta (2002).mkv"]["shared_renames"]))
+        _bk8 = {r["name"] for r in sc.list_backup_runs(_BK)}
+        _e8 = app._auto_repair_worker([_g8], {"steps": ["shared_names"]})
+        _post8 = _h8()
+        check("F6 Q3: Auto Repair renames movie.nfo → 'Gamma (2003).nfo' (same bytes, no copy); every other file unchanged",
+              "movie.nfo" not in _post8 and _post8.get("Gamma (2003).nfo") == _pre8["movie.nfo"]
+              and all(_post8[n] == _pre8[n] for n in _pre8 if n != "movie.nfo"), (_e8, sorted(_post8)))
+        _new8 = [r for r in sc.list_backup_runs(_BK) if r["name"] not in _bk8]
+        _res8 = sc.restore_backup_run(_BK, _new8[0]["folder"]) if _new8 else None
+        check("F6 Q3: Undo renames it back — the folder is byte for byte as before",
+              _new8 and _h8() == _pre8, (_new8[:1], _res8, sorted(_h8())))
+
+        # ── v0.20.4 review: every Auto Repair step opened for these movies, byte for byte ──
+        _sh9 = os.path.join(LIB7, "Code Films")
+        os.makedirs(_sh9)
+        _w6(_sh9, "Pea (2001).mkv"); _w6(_sh9, "Queue (2002).mkv")
+        _w6(_sh9, "Pea (2001).nfo", "<?xml version='1.0' encoding='UTF-8'?>\n<movie><title>Pea & Queue</title><year>2001</year>"
+                                    "<imdbid>tt0133093/</imdbid><genre>Sci-Fi</genre><genre>Sci-Fi</genre></movie>\n")
+        _w6(_sh9, "movie.nfo", _amp7("Other").replace(" & Co", ""))     # Queue has no NFO: the only movie without one
+        _rows9 = mc.scan_folder_rows(_sh9, "Code Films", use_ffprobe=False)
+        for _r9 in _rows9:
+            _r9["library_root"] = LIB7
+        mc.finalize_results(_rows9)
+        _p9 = {r["item_video"]: r for r in _rows9}["Pea (2001).mkv"]
+        _h9 = lambda: {n: hashlib.sha256(open(os.path.join(_sh9, n), "rb").read()).hexdigest() for n in os.listdir(_sh9)}
+        _pre9 = _h9()
+        _all9 = dict(mc.SETTINGS["health_rules"])
+        _ent9 = app._auto_repair_worker([_p9], {"steps": [c for c in mc.SHARED_AR_CODES if c != "shared_names"]})
+        _post9 = _h9()
+        _chg9 = sorted(n for n in _post9 if _post9[n] != _pre9.get(n))
+        _fx9 = (_ent9 or [{}])[0].get("fixed", []) if isinstance(_ent9, list) else []
+        check("F6 writers (review): every Auto Repair step opened for these movies ("
+              + ", ".join(c for c in mc.SHARED_AR_CODES if c != "shared_names") + ") ran on Pea and changed ONLY "
+              "'Pea (2001).nfo'; the folder's movie.nfo keeps its bytes; the online / chooser steps stay closed",
+              _chg9 == ["Pea (2001).nfo"] and "&amp;" in open(os.path.join(_sh9, "Pea (2001).nfo"), encoding="utf-8").read()
+              and not set(mc.SHARED_AR_CODES) & {"ratings", "ids_search", "collection", "genres_tmdb", "year_tmdb", "ids_wrong", "ids_resolve"},
+              (_chg9, _ent9))
+        _gq9 = {r["item_video"]: r for r in _rows9}["Queue (2002).mkv"]
+        check("F6 Q3 (review): a movie.nfo whose <title> is another film is never given to a movie (only listed)",
+              all(r["shared_renames"] == [] for r in _rows9), [(r["item_video"], r["shared_renames"]) for r in _rows9])
+        _refused9 = []
+        mc.set_write_scope(_p9)
+        try:
+            for _tgt9 in ("movie.nfo", "Queue (2002).nfo"):
+                try:
+                    mc._atomic_write_text(os.path.join(_sh9, _tgt9), "<movie/>")
+                except mc.SharedFolderReadOnly:
+                    _refused9.append(_tgt9)
+        finally:
+            mc.set_write_scope(None)
+        check("F6 writers (review): the lowest NFO writer refuses movie.nfo and another movie's NFO even inside Pea's scope",
+              _refused9 == ["movie.nfo", "Queue (2002).nfo"] and _h9() == _post9, _refused9)
         check("F6: the exception key of such a movie names its video (EX1 per movie, not per folder)",
               mc.rule_exception_key(_a6) == mc._pkey(_sh6) + "|movie a (2001).mkv", mc.rule_exception_key(_a6))
         # Full Scan, an older version's cache, Quick Scan, Update and Remove — per movie
@@ -14573,7 +14751,7 @@ _scope9 = ["App._build_ui", "_MoviePanel", "App._build_ctx_menu", "App._ctx_add"
            "App._update_stats", "App._update_sel_count", "App._build_series_part", "App._ctx_add_not_dup",
            "App._add_menu_button", "App._draw_ffprobe_switch", "App._update_ignored_link", "App._refresh_pause_indicator",
            "App._update_part_count", "<module>"]
-_left9 = [f for f in _found9 if f[0] == "mediaclinic_v0_20_3.py" and _scan9.in_scope(f, _scope9)]
+_left9 = [f for f in _found9 if f[0] == "mediaclinic_v0_20_4.py" and _scan9.in_scope(f, _scope9)]
 check(f"UI1e: source scan in fail mode — no text shown to the user outside the catalogs ({len(_found9)} found; before UI1c: 915, "
       "after UI1c: 810, after UI1d: 2)", not _found9 and not _left9, _found9[:8])
 _broad9 = _scan9.leftovers(base=_APP_DIR)                         ### NEW v0.20.0 UI1f ###
@@ -16032,6 +16210,275 @@ for _h in mc.logger.handlers + logging.getLogger().handlers:
 _log_ne1 = open(_logp_ne1, encoding="utf-8", errors="replace").read() if os.path.isfile(_logp_ne1) else ""
 check("NE1: the technical reason is written to app.log", "network error — dns: gaierror" in _log_ne1
       and "Validate OMDb: network error — refused" in _log_ne1, _logp_ne1)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ### NEW v0.20.4 NC1 ### — secure connections: two verified layers, never unverified (local fixture servers only)
+section("NC1 secure connections (v0.20.4)")
+import ast as _ast_nc1, http.server as _hs_nc1, logging as _lg_nc1, ssl as _ssl_nc1, threading as _th_nc1
+import urllib.error as _ue_nc1, urllib.request as _ur_nc1
+import net_tls as _nt
+_FIX_NC1 = os.path.join(_HERE, "tls_fixtures")
+check("NC1: the test certificates (tls_fixtures) are next to the self-test", os.path.isfile(os.path.join(_FIX_NC1, "root_r.pem")),
+      _FIX_NC1)
+
+
+def _pem_nc1(n):
+    return open(os.path.join(_FIX_NC1, n + ".pem"), encoding="ascii").read()
+
+
+class _H_nc1(_hs_nc1.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.server.requests.append(self.path)
+        self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
+
+    def log_message(self, *a):
+        pass
+
+
+class _S_nc1(_hs_nc1.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, *a):
+        pass
+
+
+_srv_nc1 = []
+
+
+def _serve_nc1(leaf, chain=()):
+    p = os.path.join(_TMP, f"nc1_{leaf}.pem")
+    open(p, "w", encoding="ascii").write(_pem_nc1(leaf) + "".join(_pem_nc1(c) for c in chain))
+    sc = _nt._SSLContext(_ssl_nc1.PROTOCOL_TLS_SERVER)
+    sc.load_cert_chain(p, os.path.join(_FIX_NC1, leaf + ".key"))
+    s = _S_nc1(("127.0.0.1", 0), _H_nc1)
+    s.requests = []
+    s.socket = sc.wrap_socket(s.socket, server_side=True)
+    _th_nc1.Thread(target=s.serve_forever, daemon=True).start()
+    _srv_nc1.append(s)
+    return s, s.server_address[1]
+
+
+def _ctx_nc1(*names):
+    c = _nt._SSLContext(_ssl_nc1.PROTOCOL_TLS_CLIENT)
+    _nt._cfg(c, "verify_flags", _ssl_nc1.VERIFY_X509_TRUSTED_FIRST)
+    for n in names:
+        c.load_verify_locations(cadata=_pem_nc1(n))
+    return c
+
+
+def _b_nc1(*names):
+    b, _i = _nt.build_layer_b(None, use_system=False)
+    for n in names:
+        b.load_verify_locations(cadata=_pem_nc1(n))
+    return b
+
+
+def _get_nc1(url, timeout=10):
+    with _nt.open_url(_ur_nc1.Request(url), timeout=timeout) as r:
+        return r.read()
+
+
+class _Rec_nc1(_lg_nc1.Handler):
+    def __init__(s):
+        super().__init__(); s.msgs = []
+
+    def emit(s, r):
+        s.msgs.append((r.levelno, r.getMessage()))
+
+
+_rec_nc1 = _Rec_nc1()
+_lg_nc1.getLogger("MediaClinic").addHandler(_rec_nc1)
+try:
+    if os.path.isfile(os.path.join(_FIX_NC1, "root_r.pem")):
+        # C1: the stale expired intermediate in "the CA store" (layer A) — layer B (roots only) connects
+        _s1, _p1 = _serve_nc1("leaf_ok", ("inter_new",))
+        _nt._reset_for_tests(layer_a=_ctx_nc1("root_r", "inter_old"), layer_b=_b_nc1("root_r"))
+        _r1 = _get_nc1(f"https://127.0.0.1:{_p1}/ok?api_key=SECRETNC1")
+        _st1 = _nt.tls_status()["hosts"].get("127.0.0.1", "")
+        _w1 = [m for lv, m in _rec_nc1.msgs if lv == _lg_nc1.WARNING and "TLS 127.0.0.1" in m]
+        for _i in range(5):
+            _get_nc1(f"https://127.0.0.1:{_p1}/ok")
+        check("NC1 case 1: a stale expired intermediate makes layer A say 'expired'; layer B connects, the host keeps B, "
+              "one WARNING (host only, no key)",
+              _r1 == b"ok" and _st1.startswith("B (A said: 10 ") and len(_w1) == 1
+              and _nt._HOST_LAYER.get("127.0.0.1") == "B" and not any("SECRETNC1" in m for _lv, m in _rec_nc1.msgs),
+              (_st1, _w1))
+        # both layers refuse: an expired site certificate → the message says why, in Validate and the main window
+        _s4, _p4 = _serve_nc1("leaf_expired", ("inter_new",))
+        _nt._reset_for_tests(layer_a=_ctx_nc1("root_r"), layer_b=_b_nc1("root_r"))
+        _e4 = None
+        try:
+            _get_nc1(f"https://127.0.0.1:{_p4}/ok")
+        except _ue_nc1.URLError as e:
+            _e4 = e
+        _v4 = _sd22._network_failure_text("OMDb", _e4.reason) if _e4 else ""
+        mc.classify_api_failure("omdb", exc=_e4)
+        _m4 = mc.api_failure_message("omdb", "offline")
+        check("NC1 case 4: an expired site certificate fails on both layers (no third attempt) and Validate / the main "
+              "window say 'looks expired', check the clock",
+              _e4 is not None and getattr(_e4.reason, "mc_tls_detail", "") == "expired_unsure"
+              and "looks expired" in _v4 and "looks expired" in _m4 and "date and time" in _m4 and _s4.requests == [],
+              (_v4, _m4))
+        # an antivirus / proxy certificate: named from the chain the server presented
+        _s6, _p6 = _serve_nc1("leaf_self")
+        _nt._reset_for_tests(layer_a=_ctx_nc1("root_r"), layer_b=_b_nc1("root_r"))
+        _e6 = None
+        try:
+            _get_nc1(f"https://127.0.0.1:{_p6}/ok")
+        except _ue_nc1.URLError as e:
+            _e6 = e
+        _v6 = []
+        for _lg in ("en", "pt_BR", "es"):
+            mc.apply_ui_language(_lg)
+            _v6.append(_sd22._network_failure_text("fanart.tv", _e6.reason) if _e6 else "")
+        mc.apply_ui_language("en")
+        check("NC1 case 6: a self-signed (antivirus / proxy) certificate names its issuer, in the three languages; "
+              "the peek sent no request",
+              _e6 is not None and '"Fake Antivirus"' in _v6[0] and "issued by" in _v6[0] and "emitido por" in _v6[1]
+              and "emitido por" in _v6[2] and _s6.requests == [], _v6)
+        # Diagnostic Info: the layers and each host, no URL, no key
+        _dr = mc.diagnostic_report([], {}, "", tls_lines=_nt.tls_status_lines())
+        check("NC1: Diagnostic Info has the 'Secure connections' block (layers, host, issuer) and no URL or key",
+              "Secure connections (this session):" in _dr and "127.0.0.1: failed: intercepted, issuer Fake Antivirus" in _dr
+              and "/ok" not in _dr and "SECRET" not in _dr, _dr[-400:])
+        # the real OS verifier (Windows): one context per thread, never accepts an untrusted chain, falls back to B
+        _nt._reset_for_tests(layer_b=_b_nc1())
+        _a, _b = _nt._contexts()
+        if _a is not _b:
+            _ok, _ref = [], []
+
+            def _one_nc1():
+                try:
+                    _ok.append(_get_nc1(f"https://127.0.0.1:{_p1}/ok", timeout=20))
+                except _ue_nc1.URLError as e:
+                    _ref.append(isinstance(e.reason, _ssl_nc1.SSLCertVerificationError))
+            _ts = [_th_nc1.Thread(target=_one_nc1) for _ in range(8)]
+            [t.start() for t in _ts]; [t.join(60) for t in _ts]
+            _nt._reset_for_tests(layer_b=_b_nc1("root_r"))
+            _ok2, _ts2 = [], [_th_nc1.Thread(target=lambda: _ok2.append(_get_nc1(f"https://127.0.0.1:{_p1}/ok", timeout=20)))
+                              for _ in range(8)]
+            [t.start() for t in _ts2]; [t.join(60) for t in _ts2]
+            check("NC1 case 14: the real OS verifier refuses the test chain from 8 threads at once (never accepts it), "
+                  "and with the bundled roots all 8 connect",
+                  _ok == [] and _ref == [True] * 8 and _ok2 == [b"ok"] * 8 and _nt._HOST_LAYER.get("127.0.0.1") == "B",
+                  (_ok, _ref, _ok2, _nt.tls_status()))
+        else:
+            check("NC1 case 14: no OS verifier in this build (truststore missing) — one layer, said in the log",
+                  any("is not available" in m for _lv, m in _rec_nc1.msgs))
+    # the production contexts: verified, layer B never holds a certificate of the Windows CA store
+    _nt._reset_for_tests()
+    _a, _b = _nt._contexts()
+    _ca_ok = True
+    if sys.platform == "win32":
+        _allowed = set(_nt._root_store_ders())
+        try:
+            import certifi as _cf_nc1
+            for _blk in open(_cf_nc1.where(), encoding="ascii").read().split("-----BEGIN CERTIFICATE-----")[1:]:
+                _allowed.add(_ssl_nc1.PEM_cert_to_DER_cert("-----BEGIN CERTIFICATE-----" + _blk.split("-----END")[0]
+                                                           + "-----END CERTIFICATE-----\n"))
+        except ImportError:
+            pass
+        _ca_only = {d for d, enc, _t in _ssl_nc1.enum_certificates("CA") if enc == "x509_asn"} - _allowed
+        _ca_ok = not (_ca_only & set(_b.get_ca_certs(binary_form=True)))
+    check("NC1 case 11: both layers verify (CERT_REQUIRED, host names checked); layer B has the strict flags and no "
+          "certificate of the Windows CA store",
+          all(c.verify_mode == _ssl_nc1.CERT_REQUIRED and c.check_hostname is True for c in (_a, _b))
+          and _b.verify_flags & _nt.FLAGS_B == _nt.FLAGS_B and _ca_ok, _nt.layers_text())
+finally:
+    _lg_nc1.getLogger("MediaClinic").removeHandler(_rec_nc1)
+    for _s in _srv_nc1:
+        try:
+            _s.shutdown(); _s.server_close()
+        except Exception:
+            pass
+    _nt._reset_for_tests()
+
+# guard: one network module, never an unverified connection (AST scan of the app files)
+_bad_nc1 = []
+for _f in sorted(os.listdir(_HERE)):
+    if not _f.endswith(".py") or _f.startswith(("test_", "selftest_")) or _f == "settings_test_harness.py":
+        continue
+    try:
+        _tree = _ast_nc1.parse(open(os.path.join(_HERE, _f), encoding="utf-8").read(), _f)
+    except (OSError, SyntaxError) as e:
+        _bad_nc1.append((_f, 0, type(e).__name__)); continue
+    _peek = set()
+    if _f == "net_tls.py":
+        for _n in _ast_nc1.walk(_tree):
+            if isinstance(_n, _ast_nc1.FunctionDef) and _n.name == "_peek_presented_chain":
+                _peek = {id(x) for x in _ast_nc1.walk(_n)}
+    for _n in _ast_nc1.walk(_tree):
+        _nm = _n.attr if isinstance(_n, _ast_nc1.Attribute) else _n.id if isinstance(_n, _ast_nc1.Name) else None
+        if _nm in ("create_default_context", "load_default_certs", "_create_unverified_context"):
+            _bad_nc1.append((_f, _n.lineno, _nm))
+        if _f != "net_tls.py" and _nm in ("urlopen", "urlretrieve", "build_opener"):
+            _bad_nc1.append((_f, _n.lineno, _nm))
+        if _nm == "CERT_NONE" and id(_n) not in _peek:
+            _bad_nc1.append((_f, _n.lineno, _nm))
+        if isinstance(_n, (_ast_nc1.Import, _ast_nc1.ImportFrom)):
+            _mods = [a.name for a in _n.names] + ([_n.module] if isinstance(_n, _ast_nc1.ImportFrom) and _n.module else [])
+            if any(m and m.startswith("http.client") for m in _mods):
+                _bad_nc1.append((_f, _n.lineno, "http.client"))
+check("NC1 guard: no urlopen / build_opener / http.client outside net_tls.py, no create_default_context / "
+      "load_default_certs anywhere, CERT_NONE only in net_tls._peek_presented_chain", _bad_nc1 == [], _bad_nc1)
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ### NEW v0.20.4 FJ1 ### — folder.jpg is checked only when the user uses it (Kodi forum report)
+section("FJ1 folder.jpg only for those who use it (v0.20.4)")
+_dfj = os.path.join(_TMP, "fj1", "Folder Jpg Case (2019)"); os.makedirs(_dfj, exist_ok=True)
+open(os.path.join(_dfj, "Folder Jpg Case (2019).mkv"), "wb").write(b"\0" * 64)
+_pic4(2000, 3000, seed=3).save(os.path.join(_dfj, "poster.jpg"), "JPEG", quality=90)
+_pic4(400, 300, seed=7).save(os.path.join(_dfj, "folder.jpg"), "JPEG", quality=90)
+_rfj = scan(_dfj, use_ffprobe=False)
+_rulesfj = dict(mc.SETTINGS.get("health_rules") or {}, folder_proportion=True, poster_proportion=True,
+                poster_folder_quality_minimum=True, poster_folder_quality_level="1080p")
+
+
+def _wfj(r, used):
+    _s, _e, _w = mc.compute_movie_health_detailed(r, dict(_rulesfj, missing_folder=used), mc.SETTINGS)
+    return [str(x) for x in _e + _w]
+
+
+_onfj, _offfj = _wfj(_rfj, True), _wfj(_rfj, False)
+check("FJ1: 'I use folder.jpg' on → folder.jpg's proportions and size are checked; off → neither (a good poster gives no "
+      "warning)",
+      any("Folder image has wrong proportions" in x for x in _onfj)
+      and any("Poster/folder quality below minimum" in x for x in _onfj)
+      and not any("Folder image" in x or "Poster/folder quality" in x for x in _offfj), (_onfj, _offfj))
+check("FJ1: a folder.jpg that stands in for a missing poster is still checked when folder.jpg is not used",
+      any("Folder image has wrong proportions" in x for x in _wfj(dict(_rfj, poster_exists=False), False)))
+_dummy_fj = type("A", (), {"_root_offline": lambda s, r: False})()
+_old_hr_fj = dict(mc.SETTINGS.get("health_rules") or {})
+try:
+    mc.SETTINGS["health_rules"] = dict(_old_hr_fj, missing_folder=False)
+    _c_off_missing = mc.App._rv(_dummy_fj, dict(_rfj, folder_exists=False))[mc.COL_FOLDER]
+    _c_off_there = mc.App._rv(_dummy_fj, _rfj)[mc.COL_FOLDER]
+    mc.SETTINGS["health_rules"] = dict(_old_hr_fj, missing_folder=True)
+    _c_on_missing = mc.App._rv(_dummy_fj, dict(_rfj, folder_exists=False))[mc.COL_FOLDER]
+    _c_on_there = mc.App._rv(_dummy_fj, _rfj)[mc.COL_FOLDER]
+finally:
+    mc.SETTINGS["health_rules"] = _old_hr_fj
+check("FJ1: Folder column — not used: '—' without folder.jpg, its size label without an icon when it is there; used: "
+      "'○ Missing' / the icon as before",
+      _c_off_missing == "—" and _c_on_missing.startswith(mc.STATUS_MISSING)
+      and _c_off_there == (_rfj.get("folder_quality") or "—") and _c_on_there != _c_off_there,
+      (_c_off_missing, _c_off_there, _c_on_missing, _c_on_there))
+_dfj2 = os.path.join(_TMP, "fj1", "No Folder Jpg (2020)"); os.makedirs(_dfj2, exist_ok=True)
+open(os.path.join(_dfj2, "No Folder Jpg (2020).mkv"), "wb").write(b"\0" * 64)
+_pic4(2000, 3000, seed=5).save(os.path.join(_dfj2, "poster.jpg"), "JPEG", quality=90)     # plain style, no folder.jpg
+try:
+    mc.SETTINGS["health_rules"] = dict(_old_hr_fj, missing_folder=False)
+    _t_off = [os.path.basename(x).lower() for x in mc.artwork_targets_for_fetch(_dfj2, "poster")[0]]
+    mc.SETTINGS["health_rules"] = dict(_old_hr_fj, missing_folder=True)
+    _t_on = [os.path.basename(x).lower() for x in mc.artwork_targets_for_fetch(_dfj2, "poster")[0]]
+finally:
+    mc.SETTINGS["health_rules"] = _old_hr_fj
+check("FJ1: Fetch Poster writes no new folder.jpg for a user who does not use it (poster.jpg only); with "
+      "'I use folder.jpg' on, poster.jpg and folder.jpg as before", _t_off == ["poster.jpg"]
+      and _t_on == ["poster.jpg", "folder.jpg"], (_t_off, _t_on))
+check("FJ1: the rule is labelled 'I use folder.jpg' in the three languages",
+      all("folder.jpg" in mc._i18n.CATALOGS[_l]["set.fj1_folder_used"] for _l in ("en", "pt_BR", "es"))
+      and mc._i18n.CATALOGS["en"]["set.fj1_folder_used"].startswith("I use folder.jpg"))
 
 # ### NEW v0.19.2 B27 ### — the whole run: no unhandled exception except the provoked ones
 _unexp27 = [r.getMessage() + " " + (str(r.exc_info[1]) if r.exc_info else "") for r in _UNH.records]

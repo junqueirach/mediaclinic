@@ -129,7 +129,7 @@ What each program reads (each was checked on a real server or device):
 - An ID or the votes only in <IMDB_ID> / <TMDB> / <Votes> is a warning: the old programs read <IMDbId> / <TMDbId> / <VoteCount>, and Auto Repair adds them.
 
 ### Other rules
-- "Missing folder image" is off when the health mode is NFO only (every server shows poster.jpg without a folder.jpg); every preset turns it on in the modes with movie.xml.
+- "I use folder.jpg" (the rule for a missing folder image) is off when the health mode is NFO only (every server shows poster.jpg without a folder.jpg); every preset turns it on in the modes with movie.xml. Off, folder.jpg is not checked at all (proportions, size, file type), the Folder column shows — and Fetch Poster/Folder creates no folder.jpg; a folder.jpg that stands in for a missing poster is still checked.
 - "Poster and folder image are different" is off by default.
 - "Title mismatch" names both local titles; "When Repair All cannot tell the right local title" chooses what Auto Repair does then.
 - A missing ID: "Movie with ONE source only" and "Movie with NO source" can each be an error, a warning or off.

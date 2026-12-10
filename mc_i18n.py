@@ -331,6 +331,7 @@ EN.update({
     "diag.movies": "Movies: {n} — OK {ok}, warnings {w}, errors {e}",   # v0.20.2 FB4
     "diag.reasons": "Most common warnings and errors (by rule):",   # v0.20.2 FB4
     "diag.log": "Last {n} warnings and errors in app.log (paths removed):",   # v0.20.2 FB4
+    "diag.tls": 'Secure connections (this session):',   # v0.20.4 NC1
     "act.scan": "Full Scan",
     "act.clear_all": "Clear All…",
     "act.open_editor": "Open the NFO in the editor",
@@ -466,6 +467,7 @@ EN.update({
     "fix.auto_some": "Fix {n} of {m} at once → Auto Repair ({names})",
     "fix.auto_multi": "Auto Repair — {fixes} on {movies}",
     "ar.short.amp_fix": "'&' in the NFO",
+    "ar.short.shared_names": "the folder's file for this movie",   # v0.20.4 F6 (Q3)
     "ar.short.ids_wrong": "wrong IDs",
     "ar.short.ids_resolve": "conflicting IDs",
     "ar.short.ids_search": "missing IDs",
@@ -729,6 +731,7 @@ PT_BR.update({
     "diag.movies": "Filmes: {n} — OK {ok}, avisos {w}, erros {e}",   # v0.20.2 FB4
     "diag.reasons": "Avisos e erros mais comuns (por regra):",   # v0.20.2 FB4
     "diag.log": "Últimos {n} avisos e erros do app.log (sem caminhos):",   # v0.20.2 FB4
+    "diag.tls": 'Conexões seguras (nesta sessão):',   # v0.20.4 NC1
     "act.scan": "Full Scan",
     "act.clear_all": "Limpar tudo…",
     "act.open_editor": "Abrir o NFO no editor",
@@ -862,6 +865,7 @@ PT_BR.update({
     "fix.auto_some": "Corrigir {n} de {m} de uma vez → Reparo automático ({names})",
     "fix.auto_multi": "Reparo automático — {fixes} em {movies}",
     "ar.short.amp_fix": "'&' no NFO",
+    "ar.short.shared_names": 'arquivo da pasta para este filme',   # v0.20.4 F6 (Q3)
     "ar.short.ids_wrong": "IDs errados",
     "ar.short.ids_resolve": "IDs em conflito",
     "ar.short.ids_search": "IDs faltando",
@@ -1125,6 +1129,7 @@ ES.update({
     "diag.movies": "Películas: {n} — OK {ok}, avisos {w}, errores {e}",   # v0.20.2 FB4
     "diag.reasons": "Avisos y errores más comunes (por regla):",   # v0.20.2 FB4
     "diag.log": "Últimos {n} avisos y errores de app.log (sin rutas):",   # v0.20.2 FB4
+    "diag.tls": 'Conexiones seguras (en esta sesión):',   # v0.20.4 NC1
     "act.scan": "Full Scan",
     "act.clear_all": "Borrar todo…",
     "act.open_editor": "Abrir el NFO en el editor",
@@ -1258,6 +1263,7 @@ ES.update({
     "fix.auto_some": "Corregir {n} de {m} a la vez → Reparación automática ({names})",
     "fix.auto_multi": "Reparación automática — {fixes} en {movies}",
     "ar.short.amp_fix": "'&' en el NFO",
+    "ar.short.shared_names": 'archivo de la carpeta para esta película',   # v0.20.4 F6 (Q3)
     "ar.short.ids_wrong": "IDs erróneos",
     "ar.short.ids_resolve": "IDs en conflicto",
     "ar.short.ids_search": "IDs que faltan",
@@ -1494,6 +1500,7 @@ EN.update({
     'c.ai.fast': 'AI speed: fast',
     'c.ai.gentle': 'AI speed: gentle (PC stays usable)',
     'c.ar.amp_fix': "Escape '&' in the NFO (& → &amp;; Jellyfin ignores an NFO with a bare '&')",
+    'c.ar.shared_names': "Give the folder's poster.jpg / fanart.jpg / movie.nfo this movie's name (the only movie of the folder without one)",   # v0.20.4 F6 (Q3)
     'c.ar.collection': 'Write the collection TMDB lists for the movie (NFO <set>; your own collections are kept)',
     'c.ar.genres': 'Normalize genres and sync them between NFO and XML (custom genres kept)',
     'c.ar.genres_tmdb': 'Fill genres from TMDB (the TMDB ID is checked first)',
@@ -2606,6 +2613,9 @@ EN.update({
     'set.minimum_quality_poster_jpg_1dea': 'Minimum quality — poster.jpg:',
     'set.missing_fanart_c8a6': 'Missing fanart',
     'set.missing_folder_image_off_795e': 'Missing folder image  (off by default — no media server needs it)',
+    'set.fj1_folder_used': 'I use folder.jpg: warn when it is missing  (off: folder.jpg is not checked and the Folder column shows —)',   # v0.20.4 FJ1
+    'f6.renamed': 'Renamed for this movie: {names}',   # v0.20.4 F6 (Q3)
+    'f6.rename_none': "no folder-level file to give this movie's name",   # v0.20.4 F6 (Q3)
     'set.missing_genre_information_e201': 'Missing genre information',
     'set.missing_imdb_id_no_5def': 'Missing IMDb ID (no tag, or all tags empty)',
     'set.missing_movie_title_in_b46d': 'Missing movie title in NFO/XML',
@@ -2766,6 +2776,7 @@ PT_BR.update({
     'c.ai.fast': 'Velocidade da IA: rápida',
     'c.ai.gentle': 'Velocidade da IA: suave (o PC continua usável)',
     'c.ar.amp_fix': "Escapar '&' no NFO (& → &amp;; o Jellyfin ignora um NFO com '&' sem escape)",
+    'c.ar.shared_names': 'Dar o nome deste filme ao poster.jpg / fanart.jpg / movie.nfo da pasta (o único filme da pasta sem um)',   # v0.20.4 F6 (Q3)
     'c.ar.collection': 'Gravar a coleção que o TMDB lista para o filme (NFO <set>; suas próprias coleções são mantidas)',
     'c.ar.genres': 'Normalizar gêneros e sincronizá-los entre NFO e XML (gêneros personalizados mantidos)',
     'c.ar.genres_tmdb': 'Preencher gêneros pelo TMDB (o ID do TMDB é verificado antes)',
@@ -3878,6 +3889,9 @@ PT_BR.update({
     'set.minimum_quality_poster_jpg_1dea': 'Qualidade mínima — poster.jpg:',
     'set.missing_fanart_c8a6': 'Fanart faltando',
     'set.missing_folder_image_off_795e': 'Imagem da pasta faltando  (desligado por padrão — nenhum servidor de mídia precisa dela)',
+    'set.fj1_folder_used': 'Eu uso folder.jpg: avisar quando faltar  (desligado: folder.jpg não é verificado e a coluna Pasta mostra —)',   # v0.20.4 FJ1
+    'f6.renamed': 'Renomeado para este filme: {names}',   # v0.20.4 F6 (Q3)
+    'f6.rename_none': 'nenhum arquivo da pasta para receber o nome deste filme',   # v0.20.4 F6 (Q3)
     'set.missing_genre_information_e201': 'Gêneros faltando',
     'set.missing_imdb_id_no_5def': 'ID do IMDb faltando (sem tag, ou todas as tags vazias)',
     'set.missing_movie_title_in_b46d': 'Título do filme faltando no NFO/XML',
@@ -4035,6 +4049,7 @@ ES.update({
     'c.ai.fast': 'Velocidad de la IA: rápida',
     'c.ai.gentle': 'Velocidad de la IA: suave (la PC sigue usable)',
     'c.ar.amp_fix': "Escapar '&' en el NFO (& → &amp;; Jellyfin ignora un NFO con un '&' sin escapar)",
+    'c.ar.shared_names': 'Dar el nombre de esta película al poster.jpg / fanart.jpg / movie.nfo de la carpeta (la única película de la carpeta sin uno)',   # v0.20.4 F6 (Q3)
     'c.ar.collection': 'Escribir la colección que TMDB indica para la película (NFO <set>; se conservan sus propias colecciones)',
     'c.ar.genres': 'Normalizar géneros y sincronizarlos entre NFO y XML (se conservan los géneros personalizados)',
     'c.ar.genres_tmdb': 'Completar géneros desde TMDB (el ID de TMDB se verifica antes)',
@@ -5147,6 +5162,9 @@ ES.update({
     'set.minimum_quality_poster_jpg_1dea': 'Calidad mínima — poster.jpg:',
     'set.missing_fanart_c8a6': 'Falta el fanart',
     'set.missing_folder_image_off_795e': 'Falta la imagen de carpeta  (desactivado por defecto: ningún servidor multimedia la necesita)',
+    'set.fj1_folder_used': 'Uso folder.jpg: avisar cuando falte  (desactivado: folder.jpg no se revisa y la columna Carpeta muestra —)',   # v0.20.4 FJ1
+    'f6.renamed': 'Renombrado para esta película: {names}',   # v0.20.4 F6 (Q3)
+    'f6.rename_none': 'ningún archivo de la carpeta que reciba el nombre de esta película',   # v0.20.4 F6 (Q3)
     'set.missing_genre_information_e201': 'Faltan los géneros',
     'set.missing_imdb_id_no_5def': 'Falta el ID de IMDb (sin etiqueta o todas vacías)',
     'set.missing_movie_title_in_b46d': 'Falta el título de la película en NFO/XML',
@@ -9451,8 +9469,19 @@ EN.update({
     'au.fail.cause.reset.adv': 'A firewall, antivirus web protection or a VPN may block it; try again, and check those if it persists.',
     'au.fail.cause.proxy.msg': '{s} cannot be reached through the proxy.',
     'au.fail.cause.proxy.adv': 'Check the proxy settings of the system.',
-    'au.fail.cause.unreachable.msg': 'No network: {s} cannot be reached.',
+    'au.fail.cause.unreachable.msg': '{s} cannot be reached: the computer reports that the network is unreachable.',   # v0.20.4 WD1
     'au.fail.cause.unreachable.adv': 'Check that the computer is connected and try again.',
+    # NC1 (v0.20.4): why a certificate was refused
+    'net.cert.clock.msg': "{s}: the site's certificate is not valid yet by this PC's clock.",
+    'net.cert.clock.adv': "This PC's date or time may be wrong: set them automatically in the system settings, then try again.",
+    'net.cert.server_expired.msg': "{s}: the site's security certificate has expired.",
+    'net.cert.server_expired.adv': "This is on the site's side; try again later.",
+    'net.cert.expired_unsure.msg': '{s}: the security certificate looks expired.',
+    'net.cert.expired_unsure.adv': "Check this PC's date and time; if they are right, the site's certificate has expired: try again later.",
+    'net.cert.hostname.msg': '{s}: the certificate that came back is for another server.',
+    'net.cert.hostname.adv': 'A DNS filter, parental control or a hotel / public Wi-Fi login page may answer instead of the site; check it, then try again.',
+    'net.cert.intercepted.msg': '{s}: the site\'s certificate is issued by "{issuer}", which neither this PC nor the bundled list trusts.',
+    'net.cert.intercepted.adv': 'Antivirus web protection or a company proxy that inspects secure connections may cause this; allow MediaClinic or the site in it, or pause that protection, then try again.',
     # FP1–FP3 (a tester report): the folder.jpg Fix lines, Save as, the picker
     'fix.folder_copy': 'folder.jpg missing → Copy the poster to folder.jpg',
     'fix.folder_fetch': 'folder.jpg missing → Fetch a different image for folder.jpg…',
@@ -9540,8 +9569,19 @@ PT_BR.update({
     'au.fail.cause.reset.adv': 'Um firewall, a proteção web do antivírus ou uma VPN podem bloqueá-la; tente de novo e, se continuar, verifique esses programas.',
     'au.fail.cause.proxy.msg': 'Não foi possível acessar {s} pelo proxy.',
     'au.fail.cause.proxy.adv': 'Verifique as configurações de proxy do sistema.',
-    'au.fail.cause.unreachable.msg': 'Sem rede: não foi possível acessar {s}.',
+    'au.fail.cause.unreachable.msg': 'Não foi possível acessar {s}: o computador informa que a rede está inacessível.',   # v0.20.4 WD1
     'au.fail.cause.unreachable.adv': 'Verifique se o computador está conectado e tente de novo.',
+    # NC1 (v0.20.4): why a certificate was refused
+    'net.cert.clock.msg': '{s}: pelo relógio deste PC, o certificado do site ainda não é válido.',
+    'net.cert.clock.adv': 'A data ou a hora deste PC podem estar erradas: ajuste-as automaticamente nas configurações do sistema e tente de novo.',
+    'net.cert.server_expired.msg': '{s}: o certificado de segurança do site expirou.',
+    'net.cert.server_expired.adv': 'O problema é do lado do site; tente de novo mais tarde.',
+    'net.cert.expired_unsure.msg': '{s}: o certificado de segurança parece expirado.',
+    'net.cert.expired_unsure.adv': 'Verifique a data e a hora deste PC; se estiverem certas, o certificado do site expirou: tente de novo mais tarde.',
+    'net.cert.hostname.msg': '{s}: o certificado recebido é de outro servidor.',
+    'net.cert.hostname.adv': 'Um filtro de DNS, um controle parental ou a página de login de um hotel / Wi-Fi público podem responder no lugar do site; verifique e tente de novo.',
+    'net.cert.intercepted.msg': '{s}: o certificado do site é emitido por "{issuer}", em que nem este PC nem a lista incluída confiam.',
+    'net.cert.intercepted.adv': 'A proteção web do antivírus ou um proxy de empresa que inspeciona conexões seguras podem causar isso; libere o MediaClinic ou o site nele, ou pause essa proteção, e tente de novo.',
     'fix.folder_copy': 'folder.jpg faltando → Copiar o pôster para folder.jpg',
     'fix.folder_fetch': 'folder.jpg faltando → Buscar outra imagem para folder.jpg…',
     'fp.save_as': 'Salvar como:',
@@ -9624,8 +9664,19 @@ ES.update({
     'au.fail.cause.reset.adv': 'Un firewall, la protección web del antivirus o una VPN pueden bloquearla; vuelva a intentarlo y, si sigue, revise esos programas.',
     'au.fail.cause.proxy.msg': 'No se puede acceder a {s} a través del proxy.',
     'au.fail.cause.proxy.adv': 'Revise la configuración de proxy del sistema.',
-    'au.fail.cause.unreachable.msg': 'Sin red: no se puede acceder a {s}.',
+    'au.fail.cause.unreachable.msg': 'No se puede acceder a {s}: el equipo informa que la red no está disponible.',   # v0.20.4 WD1
     'au.fail.cause.unreachable.adv': 'Compruebe que el equipo está conectado y vuelva a intentarlo.',
+    # NC1 (v0.20.4): why a certificate was refused
+    'net.cert.clock.msg': '{s}: según el reloj de este PC, el certificado del sitio todavía no es válido.',
+    'net.cert.clock.adv': 'La fecha o la hora de este PC pueden estar mal: ajústelas automáticamente en la configuración del sistema y vuelva a intentarlo.',
+    'net.cert.server_expired.msg': '{s}: el certificado de seguridad del sitio ha caducado.',
+    'net.cert.server_expired.adv': 'El problema está del lado del sitio; vuelva a intentarlo más tarde.',
+    'net.cert.expired_unsure.msg': '{s}: el certificado de seguridad parece caducado.',
+    'net.cert.expired_unsure.adv': 'Revise la fecha y la hora de este PC; si son correctas, el certificado del sitio ha caducado: vuelva a intentarlo más tarde.',
+    'net.cert.hostname.msg': '{s}: el certificado recibido es de otro servidor.',
+    'net.cert.hostname.adv': 'Un filtro de DNS, un control parental o la página de inicio de sesión de un hotel / Wi-Fi público pueden responder en lugar del sitio; revíselo y vuelva a intentarlo.',
+    'net.cert.intercepted.msg': '{s}: el certificado del sitio está emitido por "{issuer}", en el que ni este PC ni la lista incluida confían.',
+    'net.cert.intercepted.adv': 'La protección web del antivirus o un proxy de empresa que inspecciona las conexiones seguras pueden causarlo; permita MediaClinic o el sitio en él, o pause esa protección, y vuelva a intentarlo.',
     'fix.folder_copy': 'falta folder.jpg → Copiar el póster a folder.jpg',
     'fix.folder_fetch': 'falta folder.jpg → Buscar otra imagen para folder.jpg…',
     'fp.save_as': 'Guardar como:',
